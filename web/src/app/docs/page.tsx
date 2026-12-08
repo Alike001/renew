@@ -69,11 +69,15 @@ export default function Docs() {
       </Doc>
 
       <Doc id="webhooks" title="Webhooks">
-        <p className="small">Events: <code>subscription.created</code>, <code>charge.succeeded</code>, <code>charge.failed</code>, <code>charge.recovered</code>, <code>subscription.past_due</code>, <code>subscription.lapsed</code>, <code>subscription.cancelled</code>, <code>subscription.ended</code>. Each POST carries <code>Renew-Signature: t=&lt;unix&gt;,v1=&lt;hex&gt;</code>, an HMAC-SHA256 of <code>t + &quot;.&quot; + body</code> with your secret. Failed deliveries retry after 30 s, 2 min, 10 min, 1 h, 6 h and 24 h, and you can retry any delivery from the dashboard.</p>
+        <p className="small">Events: <code>subscription.created</code>, <code>charge.succeeded</code>, <code>charge.failed</code>, <code>charge.recovered</code>, <code>subscription.lapsed</code>, <code>subscription.cancelled</code>, <code>subscription.ended</code>. Each POST carries <code>Renew-Signature: t=&lt;unix&gt;,v1=&lt;hex&gt;</code>, an HMAC-SHA256 of <code>t + &quot;.&quot; + body</code> with your secret. Failed deliveries retry after 30 s, 2 min, 10 min, 1 h, 6 h and 24 h, and you can retry any delivery from the dashboard.</p>
         <Code>{`{
-  "id": "evt_…", "type": "charge.succeeded", "created": 1765300000,
-  "data": { "subscriptionId": 7, "planId": ${plan}, "subscriber": "0x…", "period": 3,
-            "amount": "100000", "fee": "500", "txHash": "0x…" }
+  "id": "evt_charged_…", "type": "charge.succeeded", "created": 1765300000, "chainId": 44005,
+  "data": {
+    "subscription": { "subscriptionId": 7, "planId": ${plan}, "subscriber": "0x…", "price": "100000",
+                      "period": 180, "grace": 120, "maxPeriods": 12, "startAt": 1765290000 },
+    "periodIndex": 3, "amount": "100000", "fee": "500",
+    "chain": { "txHash": "0x…", "block": 5229183, "timestamp": 1765300000 }
+  }
 }`}</Code>
       </Doc>
 

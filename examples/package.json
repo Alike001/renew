@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "check-setup": "tsx --env-file-if-exists=.env src/check-setup.ts",
-    "pay-gasless": "tsx --env-file-if-exists=.env src/pay-gasless.ts",
-    "read-payments": "tsx --env-file-if-exists=.env src/read-payments.ts",
+    "subscribe": "tsx --env-file-if-exists=.env src/subscribe.ts",
+    "webhook-server": "tsx --env-file-if-exists=.env src/webhook-server.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

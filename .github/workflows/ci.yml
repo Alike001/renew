@@ -29,7 +29,7 @@ jobs:
         continue-on-error: true
         run: cd contracts && forge test --match-path 'test/fork/*' --fork-url https://rpc-test.qday.info -vv
 
-  web:
+  apps:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,4 +40,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
+      - name: Services unit tests
+        run: pnpm --filter @renew/services test
+      - name: MCP server build
+        run: pnpm --filter @renew/mcp build
       - run: pnpm build

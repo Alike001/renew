@@ -29,7 +29,8 @@ export default function PayPage() {
 
   useEffect(() => {
     const r = new URLSearchParams(window.location.search).get("return");
-    if (r && r.startsWith("/")) setReturnTo(r);
+    // A path on this site, or a business's own https page (the button's data-return).
+    if (r && (/^\/(?!\/)/.test(r) || /^https:\/\//.test(r))) setReturnTo(r);
   }, []);
 
   const balance = useReadContract({
@@ -117,7 +118,7 @@ export default function PayPage() {
               ) : null}
               <Proof tx={done.txHash} label="See the subscription on chain" />
               <div className="row">
-                {returnTo ? <Link className="btn primary" href={returnTo}>Continue to {business} <ArrowIcon /></Link> : null}
+                {returnTo ? <a className="btn primary" href={returnTo}>Continue to {business} <ArrowIcon /></a> : null}
                 <Link className={`btn${returnTo ? "" : " primary"}`} href="/me">Manage in My subscriptions</Link>
               </div>
             </div>

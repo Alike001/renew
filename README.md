@@ -1,309 +1,157 @@
-# Aevum Starter Kit
+# Renew: subscriptions in stablecoins, on QDay Aevum
 
-Everything you need to build and demo a stablecoin app on **QDay Aevum testnet** (chain `44005`):
-
-- **Contracts (Foundry):** `Checkout.sol`, a minimal pay-per-order contract with two payment modes, plus tests that run against the real tUSD8 on a local fork.
-- **Web app (Next.js):** a setup checker, a checkout with standard and gasless payments, on-chain receipts and an activity feed. Connect with MetaMask, Rabby, any browser wallet, or WalletConnect.
-- **TypeScript examples:** sign and relay a gasless payment, read events past the 1,000-block log limit, and check a wallet's setup.
-- **`@aevum-kit/aevum`:** chain config, ABIs and helpers shared by all of the above. Import it in your own code.
-
-Fork it, rename `Checkout` into whatever you're building (an invoice, a ticket, payroll, a pledge), and keep the plumbing.
-
-> **Judging counts activity on Aevum.** Contracts, payments and transfers must happen on Aevum testnet. Settling only on another chain (for example x402 on Base) doesn't count.
-
----
-
-## Contents
-
-- [Quickstart (5 minutes, no funds needed)](#quickstart-5-minutes-no-funds-needed)
-- [Network details](#network-details)
-- [Get test tokens](#get-test-tokens)
-- [Deploy to Aevum testnet](#deploy-to-aevum-testnet)
-- [Deploy the web app to Vercel](#deploy-the-web-app-to-vercel)
-- [How the checkout works](#how-the-checkout-works)
-- [Things that differ from Ethereum](#things-that-differ-from-ethereum)
-- [Project layout](#project-layout)
-- [Commands](#commands)
-- [Submitting your project](#submitting-your-project)
-- [FAQ](#faq)
-
----
-
-## Quickstart (5 minutes, no funds needed)
-
-You need [Node 22+](https://nodejs.org), [pnpm](https://pnpm.io/installation) and [Foundry](https://book.getfoundry.sh/getting-started/installation) (`foundryup`).
-
-```bash
-git clone --recursive https://github.com/qday-io/aevum-starter-kit.git
-cd aevum-starter-kit
-make install          # Solidity libs + JS packages
-make check            # build, Shanghai opcode check, unit tests, fork tests
-```
-
-Run the whole app against a **local copy of Aevum**, with the real tUSD8 and free test balances:
-
-```bash
-# terminal 1: local copy of Aevum testnet on 127.0.0.1:8555 (chain 440050)
-make fork
-
-# terminal 2: deploy Checkout and give yourself test money
-make deploy-fork                      # prints the Checkout address
-make deal TO=<your wallet address>    # 100 tUSD8 + 10 tQDAY, on the fork only
-
-cp web/.env.example web/.env.local
-#   NEXT_PUBLIC_NETWORKS=fork,aevum
-#   NEXT_PUBLIC_CHECKOUT_FORK=<address from deploy-fork>
-#   RELAYER_PRIVATE_KEY=<a test key, see below>   (optional: enables gasless mode)
-make dev                              # http://localhost:3000
-```
-
-Use the **Local fork / Aevum testnet** switcher in the app's header. The first time you pick the fork, your wallet offers to add "Aevum fork (local)" as a new network; after that, switching is one click and your real testnet network stays untouched.
-
-**Why the fork has its own chain ID (440050):** it copies Aevum's state (accounts, balances, tUSD8) but anything you sign there, such as an EIP-3009 authorization or a permit, can't be replayed on the real testnet, and wallets never mix the two up. `make deploy-fork` also deploys from a random address nobody has the key to, so its contract addresses can't be claimed on the real testnet.
-
-For a local relayer, any of anvil's [default test accounts](https://book.getfoundry.sh/anvil/#getting-started) works. Those keys are public, so the relayer refuses them on any chain but `make fork` and `make anvil`. When you add `aevum`, put a fresh test wallet's key in `RELAYER_PRIVATE_KEY` instead.
-
-Want an empty chain instead of a fork? `make anvil` + `make deploy-local` deploys a `MockUSD8` (same decimals, EIP-712 domain and EIP-3009 functions as tUSD8) that anyone can mint with `make mint`.
-
----
-
-## Network details
+**Card declined? Pay with the dollars you already hold.** Renew is a *card on file* for tUSD8. You subscribe once with two signatures and pay no gas. It renews by itself and warns you before it does. You can cancel in one tap. The contract guarantees a business can **never take more, take twice, or take after you cancel**. AI agents can subscribe too, but only inside limits their owner sets.
 
 | | |
 |---|---|
-| Network | QDay Aevum Testnet |
-| Chain ID | `44005` |
-| RPC | `https://rpc-test.qday.info` (HTTPS only, no WebSocket) |
-| Explorer | https://explorer-test.qday.info |
-| Gas token | tQDAY (18 decimals) |
-| Gas price | about 1 gwei. 1 tQDAY covers hundreds of contract calls. |
-| EVM version | **Shanghai** |
-| tUSD8 | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483), 6 decimals, USDC-style (EIP-2612 `permit`, EIP-3009 signed transfers), EIP-712 domain `name: "tUSD8"`, `version: "2"` |
-| Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` |
-
-All of this is in [`packages/aevum/src/chain.ts`](packages/aevum/src/chain.ts) and [`contracts.ts`](packages/aevum/src/contracts.ts).
+| **Live app** | https://renew.iamalikex.tech (mirror: https://renew-self.vercel.app) |
+| **Try it with no wallet** | https://renew.iamalikex.tech/try: a whole subscription life on Aevum in ~3 minutes |
+| **Demo video** | _link added at submission_ |
+| **Network** | QDay Aevum testnet (chain `44005`), tUSD8 |
+| **Contracts** | [Renew](https://explorer-test.qday.info/address/0xB7BC366740ebF417c677160Ca6d5B83835FC23Da) · [AgentAccountFactory](https://explorer-test.qday.info/address/0x2a406E24394D011EaA95421575CE0fAB091E98Fa), both verified |
+| **Tests** | 46 contract tests · 24 service unit tests · 8 end-to-end tests against a fork of Aevum |
 
 ---
 
-## Get test tokens
+## The problem
 
-- **Discord faucet (for Builder Challenge participants):** join the [QDay Discord](https://discord.gg/bYPhjmrSfK), react ✅ in `#verify`, then run `/faucet <your address>`. You get **1 tQDAY + 5 tUSD8**, once per Discord account and once per address. No Ethereum mainnet balance needed.
-- **Web faucet:** https://faucet.qday.info. Check the page for its rules.
-- **Local fork:** `make deal TO=<address>` for unlimited test balances. Nothing leaves your machine.
+I tried to pay for ChatGPT Plus with my Nigerian card. It was declined, again and again. Naira cards are routinely declined by dollar merchants, or capped at $20–50 a month. ChatGPT Plus is the single most common reason Nigerians get a virtual card at all. Millions of people in countries with currency controls hold their dollars as stablecoins. But **a stablecoin can only be pushed, never charged**. There is no "card on file". You either pay by hand every month and lose access when you forget, or sign an unlimited approval and hope.
 
-1 tQDAY is plenty for development: deploying `Checkout` costs well under 0.01 tQDAY.
+Renew is the missing piece: a **bounded, cancellable mandate** that a business can collect on, enforced by a contract on Aevum.
 
----
+## What a judge can verify in 3 minutes
 
-## Deploy to Aevum testnet
+1. Open **[/try](https://renew.iamalikex.tech/try)** and press start. The app creates a fresh wallet and subscribes it to a one-minute plan. Watch it **renew by itself**, then **fail on chain** when the wallet runs dry. Top up and it **recovers**. Cancel, then press **"Try to charge me now"**: the chain refuses, and the refusal is a failed transaction you can open on the explorer.
+2. Open **[/demo/writer](https://renew.iamalikex.tech/demo/writer)**. Quill is a real integration: Pro features unlock while a Renew subscription is paid and lock when it isn't.
+3. Open **[/merchant?address=0xa0B7…7236](https://renew.iamalikex.tech/merchant?address=0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236)**. It shows the demo business's MRR, subscribers, collected revenue and **revenue recovered by retries**, plus a live activity feed.
+4. Open **[/agents](https://renew.iamalikex.tech/agents)**. You create an agent account whose policy says "max 0.10 tUSD8 per period". The agent subscribes to a 0.05 data feed and gets **approved**. It tries a 20 tUSD8 plan and gets **refused: price above limit**.
 
-Keep your deployer key out of files and shell history. Foundry's encrypted keystore asks for the key once and a password each time:
+## Features
+
+**For subscribers** ([/me](https://renew.iamalikex.tech/me))
+- **Gasless checkout:** two EIP-712 signatures (mandate + tUSD8 permit). The relayer pays the gas, and the first period is charged in the same transaction.
+- **Consent card:** "Quill can take up to 0.10 tUSD8 once every 3 minutes for 12 periods. It can never take more, take twice in a period, or take anything after you cancel." The same card is your receipt.
+- **Renewal timeline:** one cell per period (paid ✓, retrying, recovered ↺, skipped, upcoming), each linked to its transaction.
+- **Money calendar:** renewals for the next 30 days against your balance, e.g. "Short by 0.20 tUSD8 for Friday's renewal".
+- **Cancel** any subscription with one signature, no gas. **Revoke everything** with one zero-permit.
+- **Pay now** recovers a past-due period right after a top-up.
+- **Notices** in English, Nigerian Pidgin, Yoruba, Hausa and French: subscribed, renewing soon, balance short, couldn't renew, recovered, lapsed, cancelled. Optional Telegram delivery. If an Anthropic key is set, Claude rewrites the wording, and a guard keeps every amount and date exactly as in the template.
+
+**For businesses** ([/merchant](https://renew.iamalikex.tech/merchant))
+- Create plans with a live consent-card preview. Share a checkout link (`/pay/<id>?return=…`) or a one-line button (`button.js`).
+- KPIs: MRR, paying subscribers, churn, collected, **recovered by retries**, and a 14-day chart.
+- **Signed webhooks** (HMAC-SHA256, Stripe-style `Renew-Signature`), retried with backoff, with a delivery log and one-click retry.
+- API keys, an access check (`GET /v1/access`), and a REST API over everything.
+
+**For AI agents** ([/agents](https://renew.iamalikex.tech/agents), [`mcp/`](mcp/))
+- **AgentAccount (ERC-1271):** the owner sets a policy covering approved businesses, max price per period, shortest period, max periods, max subscriptions, max approval and expiry. The account decodes everything the agent signs and checks it against that policy. `checkAgentSignature` explains every refusal.
+- Created and funded **without gas**: CREATE2 factory, plus an EIP-3009 `transferWithAuthorization` funding signature. The owner revokes, re-limits or withdraws by signature.
+- **MCP server:** `renew_list_plans`, `renew_account`, `renew_subscribe`, `renew_my_subscriptions` and `renew_cancel`, so Claude or any MCP client can pay for tools and data inside the owner's limits.
+
+## How it works
+
+```mermaid
+flowchart LR
+  U[Subscriber wallet] -- "2 signatures: mandate + permit" --> W[Web app<br/>Next.js on Vercel]
+  AG[AI agent via MCP] -- "agent-signed mandate + permit" --> API
+  W -- "/api rewrite" --> API[Renew API<br/>Cloudflare Worker + D1]
+  API -- "relayer pays gas" --> R[(Renew contract<br/>Aevum testnet)]
+  R -- "ERC-1271 isValidSignature" --> AA[(AgentAccount<br/>owner policy)]
+  R -- "permit / transferFrom" --> T[(tUSD8)]
+  CRON[Billing assistant<br/>cron every 30 s] -- "chargeMany, retries" --> R
+  R -- "events" --> IDX[Indexer] --> DB[(D1)]
+  DB --> N[Notices · Telegram] & WH[Signed webhooks] --> M[Business]
+```
+
+- **Periods come from the clock.** Period *k* starts at `start + k·period` and can be charged once, only inside its grace window. A missed period is skipped for good: **no back-charging**.
+- **`chargeMany` never reverts the batch.** A due period that can't be paid emits `ChargeFailed(reason)`, so failures are on-chain records and one bad wallet can't block everyone else.
+- **The billing assistant is a convenience, not a trust assumption.** `charge()` and `cancel()` are permissionless or signature-based. If Renew's servers vanish, anyone can keep subscriptions running, and subscribers can still cancel.
+- Billing decisions use the **chain's clock**, and each charge is confirmed with an `isDue` multicall before it is sent.
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/DESIGN.md](docs/DESIGN.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
+
+## On-chain proof (Aevum testnet)
+
+| What | Transaction |
+|---|---|
+| Deploy Renew | [0x7e98a689…](https://explorer-test.qday.info/tx/0x7e98a68965a552c389c84fb2805264adcf6c5b1ba441f425185104be151982d3) |
+| Deploy AgentAccountFactory | [0x20a660ef…](https://explorer-test.qday.info/tx/0x20a660ef328a1a12b07ce532563e0a0d173f5933119d18d409a0a6f1a5dc234d) |
+| First gasless subscription (first period paid) | [0xb70ba919…](https://explorer-test.qday.info/tx/0xb70ba919c75f162cfee1f98fc17511ea33896af42710d8524ed1b0074d19dd11) |
+| First automatic renewal (nobody clicked) | [0x19fd119f…](https://explorer-test.qday.info/tx/0x19fd119fa460b3a54663629ad0f70918239caf291ef855db8a209e5930ec7d45) |
+| Tour: subscribe | [0x4b6260e9…](https://explorer-test.qday.info/tx/0x4b6260e9d70cfc671665644bd2faedd86cec8e550ba220ea31d0e4aaaecea108) |
+| Tour: automatic renewal | [0x6eb55091…](https://explorer-test.qday.info/tx/0x6eb5509168f926ff3db73cec22d3e74c466b7dfb2c405e364b4542a400f9dd36) |
+| Tour: `ChargeFailed` (balance too low) | [0x1f9e6574…](https://explorer-test.qday.info/tx/0x1f9e65740a0559c2c8257f2dc4091a6ca780fa57207f30f08b0516b33d1db0dc) |
+| Tour: recovered after top-up | [0xa85a76f3…](https://explorer-test.qday.info/tx/0xa85a76f3be24e8fabe12de795422e88d67770070bdf42a84a48c1348cc24c511) |
+| Tour: gasless cancel | [0x190c24a6…](https://explorer-test.qday.info/tx/0x190c24a61c95e73b7feeedee8a1ff5d32831f3470565ee0839f1f8995095df20) |
+| Tour: charge after cancel, **refused** (`ChargeNotPossible`) | [0xbbf44342…](https://explorer-test.qday.info/tx/0xbbf443420b02e736f97a1409825cbe1e8158d1158ed1f784ac058ebb61852276) |
+| Agent account created (gasless) | [0xf2b5adaa…](https://explorer-test.qday.info/tx/0xf2b5adaa322d684c637558697243b1f190a0e57ea133efa10ce2c90a9eeb5093) |
+| Agent account funded by signature (EIP-3009) | [0x1279c2a4…](https://explorer-test.qday.info/tx/0x1279c2a483e295e3288a9eff258ae753d1362d06ce3010bd6983e6b3177fb86a) |
+| Agent subscribed via MCP (inside policy) | [0x65b8093f…](https://explorer-test.qday.info/tx/0x65b8093f4212cf965c36eabd0516a4a795f0c6b3ce8ee3190bc3eff6d2f75f9e) |
+| Agent cancelled via MCP | [0x2bd5d93b…](https://explorer-test.qday.info/tx/0x2bd5d93be43179683ee6ff9bd44d13938ce9673585e60af2dfb6f00fa7b4a060) |
+
+## Addresses
+
+| Contract | Address |
+|---|---|
+| Renew | `0xB7BC366740ebF417c677160Ca6d5B83835FC23Da` |
+| AgentAccountFactory | `0x2a406E24394D011EaA95421575CE0fAB091E98Fa` |
+| tUSD8 (FiatToken v2.2) | `0x456569838f1d43009A91ebA4263147Afd7233483` |
+| Demo business | `0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236` |
+
+Plans: #4 Quill Pro (0.10 / 3 min, the demo app), #3 Market data feed for agents (0.05 / 5 min), #2 Writer Pro monthly (20 / month), #5 the tour's one-minute plan.
+
+## Run it yourself
+
+Requirements: Node 22+, pnpm 10, Foundry.
 
 ```bash
-cast wallet import aevum-deployer --interactive   # paste the key of a TEST wallet
-cast wallet address --account aevum-deployer      # fund this address from the faucet
+pnpm install
+make build && make test            # contracts: 46 tests
+pnpm --filter @renew/services test # services: unit tests
 
-make deploy-aevum ACCOUNT=aevum-deployer          # uses real tUSD8; MERCHANT defaults to the deployer
-# MERCHANT=0x... make deploy-aevum ACCOUNT=aevum-deployer   to send payments elsewhere
+# Full stack on a local fork of Aevum (real tUSD8, no funds needed)
+make fork                          # terminal 1: chain 440050 on :8555
+make deploy-fork                   # terminal 2
+cp services/.dev.vars.example services/.dev.vars   # fill in the fork addresses + test keys
+pnpm --filter @renew/services build:node && node services/dist/node.mjs   # API on :8799
+pnpm --filter @renew/services e2e  # 8 end-to-end tests: subscribe → renew → fail → recover → cancel → refuse, webhooks, agent policy
+
+# Web app
+cp web/.env.example web/.env.local  # RENEW_API_URL=http://localhost:8799, NEXT_PUBLIC_CHAIN_ID=440050
+pnpm --filter web dev
 ```
 
-Then set `NEXT_PUBLIC_CHECKOUT_AEVUM` in `web/.env.local` and add `aevum` to `NEXT_PUBLIC_NETWORKS`.
+### Environment variables
 
-**Putting the web app online:** see [Deploy the web app to Vercel](#deploy-the-web-app-to-vercel). The same settings apply to any other host.
-
-> Use a wallet made only for testing. Never paste a private key into chat, an issue, or a committed file.
-
-**Contract verification:** the explorer's verifier isn't working yet, so `forge verify-contract` will fail for now. Put your contract addresses and a link to the source (the exact commit) in your README and submission instead. The command, for when it's back:
-
-```bash
-forge verify-contract <address> src/Checkout.sol:Checkout --chain-id 44005 \
-  --verifier blockscout --verifier-url https://explorer-test.qday.info/api/
-```
-
----
-
-## Deploy the web app to Vercel
-
-Deploy your contract first ([above](#deploy-to-aevum-testnet)), then:
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fqday-io%2Faevum-starter-kit&root-directory=web&project-name=aevum-starter-kit&repository-name=aevum-starter-kit&env=NEXT_PUBLIC_NETWORKS%2CNEXT_PUBLIC_CHECKOUT_AEVUM%2CTRUSTED_IP_HEADER&envDefaults=%7B%22NEXT_PUBLIC_NETWORKS%22%3A%22aevum%22%2C%22TRUSTED_IP_HEADER%22%3A%22x-vercel-forwarded-for%22%7D&envDescription=Your%20Checkout%20address%20from%20%60make%20deploy-aevum%60.%20Add%20RELAYER_PRIVATE_KEY%20later%20in%20Project%20Settings%20to%20turn%20on%20gasless%20checkout.&envLink=https%3A%2F%2Fgithub.com%2Fqday-io%2Faevum-starter-kit%23deploy-the-web-app-to-vercel)
-
-The button copies this repo into your GitHub account and creates a Vercel project with **Root Directory** `web`. It asks for:
-
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_NETWORKS` | `aevum` (prefilled). Keep it to `aevum` online: with `fork` or `local`, visitors get a "Local fork" option that points at *their own* 127.0.0.1. |
-| `NEXT_PUBLIC_CHECKOUT_AEVUM` | Your Checkout address from `make deploy-aevum`. |
-| `TRUSTED_IP_HEADER` | `x-vercel-forwarded-for` (prefilled). The relayer rate-limits on this header, which Vercel sets and visitors can't fake. |
-
-Optional, in **Project Settings → Environment Variables** (then redeploy):
-
-| Variable | Value |
-|---|---|
-| `RELAYER_PRIVATE_KEY` | Turns on gasless checkout. A **fresh** wallet with a little tQDAY, never one that holds anything else, and never an anvil key (the relayer refuses those on Aevum). Mark it Sensitive. |
-| `NEXT_PUBLIC_DEPLOY_BLOCK_AEVUM` | Your deploy block. The Activity page starts scanning there. |
-| `NEXT_PUBLIC_WC_PROJECT_ID` | Enables WalletConnect (mobile wallets). Free at [cloud.reown.com](https://cloud.reown.com). |
-| `NEXT_PUBLIC_REPO_URL` | Your repo, for the Docs page's Source link. |
-
-Doing it by hand instead: **Add New → Project**, import your repo, set **Root Directory** to `web`, add the variables above, and deploy. Keep the whole repo connected (not just `web/`): the app imports `packages/aevum` through the pnpm workspace, and Vercel reads `pnpm-lock.yaml` at the repo root.
-
-> **The relayer's limits live in memory.** On Vercel each function instance has its own copy, so they slow down an attacker but don't stop one. Keep only a little tQDAY in the relayer, and move the limits to a shared store (for example Upstash Redis) if your app gets real traffic.
-
----
-
-## How the checkout works
-
-`Checkout` takes one token and one merchant address. Each `orderId` (any `bytes32`) can be paid once; the money goes straight to the merchant and the `Paid(orderId, payer, amount)` event is the receipt.
-
-**Standard** (two transactions, buyer pays gas):
-
-```
-buyer ── approve(Checkout, amount) ──▶ tUSD8
-buyer ── pay(orderId, amount) ───────▶ Checkout ── transferFrom ──▶ merchant
-```
-
-**Gasless** (one signature, the buyer needs no tQDAY):
-
-```
-buyer  ── signs ReceiveWithAuthorization(from, to=Checkout, value, validAfter, validBefore, nonce) ── off-chain
-relayer ── payWithAuthorization(orderId, from, amount, …, v, r, s) ──▶ Checkout
-           Checkout ── receiveWithAuthorization ──▶ tUSD8 ──▶ Checkout ──▶ merchant
-```
-
-Design choices you can reuse:
-
-- The signed `nonce` must equal `Checkout.authorizationNonce(orderId)`. That binds the signature to one order, so a relayer can't reuse it to mark a different order as paid.
-- `receiveWithAuthorization` (not `transferWithAuthorization`) means only the Checkout can pull the funds, so nobody can front-run the signature into a plain transfer.
-- The contract doesn't know prices. Your app decides what an order costs (`priceOf` in [`web/src/lib/order.ts`](web/src/lib/order.ts)) and checks `paymentOf(orderId)` **and its amount** before delivering.
-
-The web relayer ([`web/src/app/api/relay/route.ts`](web/src/app/api/relay/route.ts)) pays gas for anyone who calls it, so it has rails. Keep them if you build on it:
-
-- It only calls `payWithAuthorization` on your Checkout, never anything else.
-- It only relays the price your app set for that order. Otherwise anyone could burn your gas with 0.000001 tUSD8 payments.
-- It skips orders that are already paid or already being submitted, and simulates before sending.
-- It refuses anvil's public keys on a real network, caps the signature window at 1 hour, and rate-limits per IP and per payer with a daily cap.
-- **The limits live in memory.** That works for `next start` on one server. On serverless hosts each instance has its own copy, so move them to a shared store (Redis, your database) before going live. Set `TRUSTED_IP_HEADER` to your host's client-IP header (`x-vercel-forwarded-for` on Vercel, `cf-connecting-ip` behind Cloudflare).
-
-Known limits of this example contract, worth fixing in yours:
-
-- **Anyone can pay any order, with any amount.** `pay(orderId, 1)` marks an order as paid for 0.000001 tUSD8, and can front-run the real buyer (whose transaction then reverts with `AlreadyPaid`). Never ship on `isPaid` alone: compare the amount (and the payer, if it matters). For production, key payments by `keccak256(payer, orderId)` or have the merchant sign each quote.
-- Use unguessable order ids (the app uses random 32 bytes). Sequential invoice numbers can be claimed in advance.
-- The merchant is fixed at deploy time, and tokens sent straight to the contract are stuck.
-
-Code to read, in order:
-
-1. [`contracts/src/Checkout.sol`](contracts/src/Checkout.sol)
-2. [`contracts/test/Checkout.t.sol`](contracts/test/Checkout.t.sol): every rule above as a test
-3. [`contracts/test/fork/AevumFork.t.sol`](contracts/test/fork/AevumFork.t.sol): the same flows against the real tUSD8
-4. [`examples/src/pay-gasless.ts`](examples/src/pay-gasless.ts): sign + relay in about 40 lines
-5. [`web/src/app/checkout/page.tsx`](web/src/app/checkout/page.tsx): both modes in the UI
-
----
-
-## Things that differ from Ethereum
-
-| | What happens | What to do |
+| Where | Variable | Purpose |
 |---|---|---|
-| **Shanghai EVM** | Cancun opcodes (`MCOPY`, `TSTORE`/`TLOAD`, blob ops) don't exist. Code compiled for Cancun deploys fine, then reverts with `invalid opcode`. | Keep `evm_version = "shanghai"` in `foundry.toml` (already set). `make build` runs [`tools/check-shanghai.mjs`](tools/check-shanghai.mjs) to catch it. Don't use OpenZeppelin's `*Transient` contracts. |
-| **anvil hides it** | A plain `anvil --fork-url` runs Cancun, so bad bytecode passes local tests. | Always add `--hardfork shanghai` (the Makefile does). |
-| **1,000-block log limit** | `eth_getLogs` over more than 1,000 blocks fails. | Use `getLogsChunked` from `@aevum-kit/aevum`. Store your deploy block and start from there. |
-| **No WebSocket RPC** | `watchContractEvent` over WS won't connect. | Poll over HTTPS (viem's default for `http()` transports). |
-| **Explorer verification** | Not working yet. | See [Deploy](#deploy-to-aevum-testnet). |
-| **Legacy transactions** | The kit's scripts and relayer send legacy (type 0) transactions, the same as QDay's own faucet. | `--legacy` in `forge script`, `type: "legacy"` in viem. |
+| `web` | `RENEW_API_URL` | Where `/api/*` is proxied (the Worker in production) |
+| `web` | `NEXT_PUBLIC_CHAIN_ID` | `44005` (Aevum) or `440050` (local fork) |
+| `web` | `NEXT_PUBLIC_WC_PROJECT_ID` | Optional WalletConnect project id |
+| `services` | `CHAIN_ID`, `RPC_URL`, `APP_URL`, `ALLOWED_ORIGINS` | Network and app settings |
+| `services` (secret) | `RELAYER_PRIVATE_KEY`, `BILLING_PRIVATE_KEY`, `TOUR_BANK_PRIVATE_KEY` | Testnet hot wallets: gasless relay, billing, the /try tour |
+| `services` (secret) | `SESSION_SECRET` | Signs business sessions |
+| `services` (optional) | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | Claude rewrites notices (templates otherwise) |
+| `services` (optional) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME`, `TELEGRAM_WEBHOOK_SECRET` | Telegram reminders |
+| `mcp` | `RENEW_AGENT_KEY`, `RENEW_ACCOUNT`, `RENEW_API`, `RENEW_RPC` | The agent's key and account |
 
----
+### Deploy
+
+- **API:** `cd services && wrangler d1 create renew && wrangler d1 migrations apply renew --remote && wrangler secret bulk secrets.json && wrangler deploy` (cron every minute, plus a second pass 30 s later).
+- **Web:** a Vercel project with root directory `web`, with `RENEW_API_URL` pointed at the Worker.
+- **Contracts:** `make deploy-aevum ACCOUNT=<keystore> SENDER=<address>` then `make verify-aevum`.
 
 ## Project layout
 
 ```
-contracts/            Foundry project
-  src/Checkout.sol      the example contract
-  src/mocks/MockUSD8.sol  local tUSD8 stand-in (anyone can mint)
-  test/                 unit tests + test/fork (real tUSD8 on a fork)
-  script/Deploy.s.sol   deploys to anvil, a fork or Aevum
-packages/aevum/       chain config, ABIs, EIP-3009 typed data, getLogsChunked
-web/                  Next.js app (wagmi + RainbowKit)
-  src/app/page.tsx        Setup check
-  src/app/checkout/       standard + gasless checkout
-  src/app/receipts/       receipt read from the chain
-  src/app/activity/       Paid events, read in 1,000-block chunks
-  src/app/api/relay/      gasless relayer (server-side)
-  src/app/globals.css     every color and font; edit to rebrand
-examples/             runnable TypeScript scripts
-tools/check-shanghai.mjs  fails the build on Cancun-only opcodes
-LICENSE, NOTICE.md     MIT license and third-party licenses
+contracts/   Renew.sol, AgentAccount.sol, AgentAccountFactory.sol, tests (unit + fork), deploy script
+services/    Renew API: relayer, indexer, billing assistant, notices, webhooks, live tour (Cloudflare Worker + D1, or Node)
+web/         Next.js app: landing, /try, /pay, /me, /merchant, /agents, /demo/writer, /docs
+mcp/         MCP server for AI agents
+packages/aevum/  Shared chain config, ABIs, typed-data builders
+docs/        Spec, design, architecture, API, security, roadmap
 ```
 
----
+## License and credits
 
-## Commands
-
-```
-make install        Fetch Solidity libs and JS packages
-make build          Compile contracts and check they are Shanghai-safe
-make test           Unit tests (local, no network)
-make test-fork      Tests against the real tUSD8 on a local fork of Aevum
-make check          Build, tests and typecheck (CI also runs pnpm build)
-make anvil          Empty local chain (31337) with Aevum's EVM rules
-make fork           Local copy of Aevum testnet on 127.0.0.1:8555 (chain 440050)
-make deploy-local   Deploy MockUSD8 + Checkout to `make anvil`
-make deploy-fork    Deploy Checkout (real tUSD8) to `make fork`
-make deploy-aevum   Deploy Checkout to Aevum testnet (ACCOUNT=<keystore>)
-make mint           `make anvil` only: mint MockUSD8 (TO=, CHECKOUT=, AMOUNT=)
-make deal           `make fork` only: give TO tUSD8 and tQDAY
-make dev            Start the web app on http://localhost:3000
-```
-
-Examples (copy `examples/.env.example` to `examples/.env` first):
-
-```bash
-pnpm example check-setup      # chain, block, gas price and balances of ADDRESS
-pnpm example pay-gasless      # BUYER_KEY signs, RELAYER_KEY submits
-pnpm example read-payments    # every Paid event, 1,000 blocks at a time
-```
-
----
-
-## Submitting your project
-
-Make it easy for judges to check your on-chain activity:
-
-- Contract addresses on Aevum testnet (`44005`), with explorer links.
-- A link to the exact commit you deployed.
-- A few transaction hashes that show your app working (the receipt page and the activity page show them).
-- A short demo video or a live URL.
-
-Read the official rules on the DoraHacks challenge page. They win over anything here.
-
-### Licenses and credit
-
-The organizers confirmed that boilerplate, scaffolding and templates are allowed, as long as their license permits the use. This kit is MIT licensed, so you can build on it.
-
-- Put a permissive open-source license on your repo, usually MIT or Apache 2.0.
-- If you start from this kit, keep its `LICENSE` file (or its copyright notice) and say so in your README, for example: "Based on Aevum Starter Kit (MIT, PQA Labs)".
-- Keep the original copyright and license headers in any file you copy from another project.
-- Put a short comment above any code snippet you borrow, naming the source repo, author and license.
-- List your third-party dependencies and their licenses in your README or a `NOTICE` file. [NOTICE.md](NOTICE.md) shows one way to do it.
-- If you copy a whole directory or library, keep its original `LICENSE` file in that folder.
-
----
-
-## FAQ
-
-**Do I have to use `Checkout`?** No. It's an example. Keep the parts you need (`packages/aevum`, the chunked log reader, the setup checker) and replace the rest.
-
-**Can I use account abstraction?** It isn't required for this challenge, and there's no officially supported bundler or paymaster. A normal wallet plus tUSD8 payments is enough. To spare users gas, use the gasless checkout in this kit (EIP-3009 with a relayer). For budgets, limits, expiry and revoke, write them into your own contract. You can deploy your own ERC-4337 setup if you want to, but the team won't support or debug it.
-
-**Can I use Hardhat?** Yes. Set `evmVersion: "shanghai"` in the Solidity settings, and `hardfork: "shanghai"` for the Hardhat network.
-
-**My transaction fails with `invalid opcode`.** You compiled for Cancun. See [Things that differ from Ethereum](#things-that-differ-from-ethereum).
-
-**`eth_getLogs` errors on a big range.** Split it into 1,000-block chunks with `getLogsChunked`.
-
-**Where do I ask for help?** In the [QDay Discord](https://discord.gg/bYPhjmrSfK)'s Builder Challenge channels (verify first to see them), Monday to Friday, 10:00 to 18:00 HKT.
-
-**`pnpm audit` reports high advisories in `zod` and `decode-uri-component`.** Both come in through WalletConnect (`@reown/appkit-wallet` pins `zod` 3.22.4; `@walletconnect/utils` 2.21 uses `query-string`). They run only in the browser, are only reached when you set `NEXT_PUBLIC_WC_PROJECT_ID`, and at worst slow down the user's own tab. The relay route doesn't load them. The fix is upstream: RainbowKit moving to wagmi 3 brings WalletConnect 2.26, which drops `query-string`. Forcing newer versions with `pnpm.overrides` swaps in major versions WalletConnect wasn't tested with, so the kit doesn't.
-
----
-
-MIT licensed, © 2026 PQA Labs. See [LICENSE](LICENSE). Third-party licenses are listed in [NOTICE.md](NOTICE.md).
+MIT. Based on the **Aevum Starter Kit** (MIT, PQA Labs). The bounded-mandate model was inspired by Coinbase's Spend Permissions; Renew is an independent implementation for Aevum with clock-derived periods, on-chain failure records and policy-bound agent accounts. See [NOTICE](NOTICE).
