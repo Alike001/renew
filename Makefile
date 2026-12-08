@@ -61,7 +61,8 @@ deploy-fork: ## Deploy Renew + demo plans (real tUSD8) to `make fork`
 
 deploy-aevum: ## Deploy Renew + demo plans to Aevum testnet. Needs ACCOUNT=<keystore name> (see README)
 	@test -n "$(ACCOUNT)" || (echo "Set ACCOUNT=<name>. Create one with: cast wallet import <name> --interactive" && exit 1)
-	cd contracts && forge script script/Deploy.s.sol --rpc-url $(AEVUM_RPC) --broadcast --legacy --slow --account $(ACCOUNT)
+	@test -n "$(SENDER)" || (echo "Set SENDER=<the keystore's address>" && exit 1)
+	cd contracts && forge script script/Deploy.s.sol --rpc-url $(AEVUM_RPC) --broadcast --legacy --slow --account $(ACCOUNT) --sender $(SENDER)
 
 verify-aevum: ## Verify Renew + AgentAccountFactory on the Aevum explorer (after deploy-aevum)
 	cd contracts && R=$$(jq -r .renew deployments/44005.json) && F=$$(jq -r .agentAccountFactory deployments/44005.json) && \

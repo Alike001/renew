@@ -27,3 +27,6 @@ contracts/broadcast/*/440050/
 
 # internal research and strategy notes (kept local, not published)
 research/
+
+# service hot-wallet keys (testnet only)
+services/.env
