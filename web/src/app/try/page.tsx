@@ -223,7 +223,7 @@ export default function TryPage() {
                 What you saw was a gasless subscription, an automatic renewal, a failed charge recorded on chain, a recovery, a one-tap cancel, and a refusal the contract enforced. Now try it with your own wallet, or plug it into your business.
               </p>
               <div className="row">
-                <Link className="btn primary" href="/pay/1">Subscribe with my wallet</Link>
+                <Link className="btn primary" href="/pay/4">Subscribe with my wallet</Link>
                 <Link className="btn" href="/merchant">I run a business</Link>
                 <button className="btn ghost" onClick={reset}>Run the tour again</button>
               </div>

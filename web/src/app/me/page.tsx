@@ -117,7 +117,7 @@ function Dashboard({ who, readOnly }: { who: Address; readOnly: boolean }) {
         <h2>Running</h2>
         {subs.isLoading ? <Empty>Loading…</Empty> : open.length ? open.map((s) => <SubCard key={s.id} s={s} readOnly={readOnly} onChange={refresh} />) : (
           <Empty>
-            No subscriptions yet. <Link href="/pay/1">Try the 3-minute demo plan</Link> or <Link href="/try">take the live tour</Link>.
+            No subscriptions yet. <Link href="/pay/4">Try the 3-minute demo plan</Link> or <Link href="/try">take the live tour</Link>.
           </Empty>
         )}
       </section>
