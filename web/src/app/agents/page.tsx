@@ -79,8 +79,8 @@ export default function AgentsPage() {
             <Code>{`{
   "mcpServers": {
     "renew": {
-      "command": "npx",
-      "args": ["-y", "@renew/mcp"],
+      "command": "node",
+      "args": ["/path/to/renew/mcp/dist/index.mjs"],
       "env": {
         "RENEW_AGENT_KEY": "0x…agent key…",
         "RENEW_ACCOUNT": "0x…agent account…"

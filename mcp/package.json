@@ -1,0 +1,25 @@
+{
+  "name": "@renew/mcp",
+  "version": "0.1.0",
+  "description": "Renew MCP server: lets an AI agent subscribe to plans through its policy-bound AgentAccount on QDay Aevum.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "renew-mcp": "dist/index.mjs" },
+  "files": ["dist"],
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.mjs --banner:js='#!/usr/bin/env node'",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/index.mjs"
+  },
+  "dependencies": {
+    "@aevum-kit/aevum": "workspace:*",
+    "@modelcontextprotocol/server": "2.5.0",
+    "viem": "2.57.12",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9.3"
+  }
+}
