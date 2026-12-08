@@ -1,0 +1,29 @@
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets: every .env file (Next.js also loads .env.production, .env.development…), except examples
+.env*
+!.env.example
+!**/.env.example
+
+# foundry
+contracts/out/
+contracts/cache/
+# deployment logs (keep local runs out; `git add -f` the Aevum 44005 one if you want it in your repo)
+contracts/broadcast/
+
+.DS_Store
+
+# research clones are large third-party copies
+research/qday-io-org/raw/clones/
+
+# local-only deployments (anvil, fork); the Aevum testnet file 44005.json is committed
+contracts/deployments/31337.json
+contracts/deployments/440050.json
+contracts/broadcast/*/31337/
+contracts/broadcast/*/440050/
+
+# internal research and strategy notes (kept local, not published)
+research/
