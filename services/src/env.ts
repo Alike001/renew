@@ -27,6 +27,10 @@ export interface Env {
   FACTORY_ADDRESS?: string;
   TOKEN_ADDRESS?: string;
   START_BLOCK?: string;
+  /** Funds the wallet-free tour on /try (testnet only). Also the merchant of the tour plan. */
+  TOUR_BANK_PRIVATE_KEY?: string;
+  /** The tour's 1-minute plan, created by the bank. */
+  TOUR_PLAN_ID?: string;
   /** Hot wallets (testnet only). Relayer pays gas for gasless actions; billing runs charges. */
   RELAYER_PRIVATE_KEY: string;
   BILLING_PRIVATE_KEY: string;
@@ -94,8 +98,10 @@ export function ctxOf(env: Env): Ctx {
   return c;
 }
 
-export function walletFor(ctx: Ctx, which: "relayer" | "billing") {
-  const pk = (which === "relayer" ? ctx.env.RELAYER_PRIVATE_KEY : ctx.env.BILLING_PRIVATE_KEY) as Hex;
+export type Role = "relayer" | "billing" | "bank";
+
+export function walletFor(ctx: Ctx, which: Role) {
+  const pk = (which === "relayer" ? ctx.env.RELAYER_PRIVATE_KEY : which === "billing" ? ctx.env.BILLING_PRIVATE_KEY : ctx.env.TOUR_BANK_PRIVATE_KEY) as Hex;
   if (!pk) throw new Error(`${which} key not configured`);
   const account = privateKeyToAccount(pk.startsWith("0x") ? pk : (`0x${pk}` as Hex));
   return createWalletClient({ account, chain: ctx.chain, transport: http(undefined, { retryCount: 2, timeout: 30_000 }) });

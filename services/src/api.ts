@@ -21,6 +21,7 @@ import {
   ExecuteBody,
   PermitBody,
   rateLimit,
+  relayCharge,
   relayCancel,
   relayCreateAccount,
   relayExecute,
@@ -30,6 +31,7 @@ import {
   SubscribeBody,
 } from "./relayer";
 import { tick } from "./tick";
+import { startTour, tourAttack, tourCancel, tourState, tourTopUp } from "./tour";
 import { deliverDue, enqueueWebhook, randomSecret } from "./webhooks";
 import { isLang, LANG_NAMES, LANGS } from "./wording";
 
@@ -599,6 +601,24 @@ app.route("/v1/merchant", merchant);
 // ------------------------------------------------------------------------------------------------
 // Gasless relay
 // ------------------------------------------------------------------------------------------------
+
+// ---------- wallet-free tour (/try) ----------
+app.post("/v1/tour", async (c) => {
+  const ctx = ctxOf(c.env);
+  await rateLimit(ctx, `tour:${ip(c)}`, 3);
+  return c.json(await startTour(ctx, ip(c)));
+});
+app.get("/v1/tour/:id", async (c) => c.json(await tourState(ctxOf(c.env), c.req.param("id"), { nudge: true })));
+app.post("/v1/tour/:id/top-up", async (c) => c.json(await tourTopUp(ctxOf(c.env), c.req.param("id"))));
+app.post("/v1/tour/:id/cancel", async (c) => c.json(await tourCancel(ctxOf(c.env), c.req.param("id"))));
+app.post("/v1/tour/:id/charge-anyway", async (c) => c.json(await tourAttack(ctxOf(c.env), c.req.param("id"))));
+
+app.post("/v1/relay/charge", async (c) => {
+  const ctx = ctxOf(c.env);
+  await rateLimit(ctx, `relay:${ip(c)}`, 10);
+  const body = await c.req.json<{ subId: string | number }>();
+  return c.json(await relayCharge(ctx, BigInt(body.subId)));
+});
 
 app.post("/v1/relay/subscribe", async (c) => {
   const ctx = c.get("ctx");

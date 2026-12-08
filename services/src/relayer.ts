@@ -12,7 +12,7 @@ import {
   type Hex,
 } from "viem";
 import { z } from "zod";
-import { chainNow, lower, now, walletFor, type Ctx } from "./env";
+import { chainNow, lower, now, walletFor, type Ctx, type Role } from "./env";
 import { ingestLogs } from "./indexer";
 
 /**
@@ -120,22 +120,33 @@ export function explainRevert(e: unknown): RelayError {
   return new RelayError(500, "Internal", e instanceof Error ? e.message : String(e));
 }
 
-interface Call {
+export interface Call {
   address: Address;
   abi: Abi;
   functionName: string;
   args: readonly unknown[];
 }
 
+export interface SendOptions {
+  role?: Role;
+  /** Send without simulating, with this gas limit, and accept a revert: used to put a refusal on chain. */
+  expectRevertGas?: bigint;
+}
+
 /** Simulate, send (legacy tx, retry on nonce races), wait, and index the receipt. */
-async function relay(ctx: Ctx, kind: string, call: Call, requester?: string) {
-  const wallet = walletFor(ctx, "relayer");
-  try {
-    await ctx.client.simulateContract({ ...call, account: wallet.account } as Parameters<typeof ctx.client.simulateContract>[0]);
-  } catch (e) {
-    throw explainRevert(e);
+export async function relay(ctx: Ctx, kind: string, call: Call, requester?: string, opts: SendOptions = {}) {
+  const wallet = walletFor(ctx, opts.role ?? "relayer");
+  let gas: bigint;
+  if (opts.expectRevertGas) {
+    gas = (opts.expectRevertGas * 10n) / 13n;
+  } else {
+    try {
+      await ctx.client.simulateContract({ ...call, account: wallet.account } as Parameters<typeof ctx.client.simulateContract>[0]);
+    } catch (e) {
+      throw explainRevert(e);
+    }
+    gas = await ctx.client.estimateContractGas({ ...call, account: wallet.account } as Parameters<typeof ctx.client.estimateContractGas>[0]);
   }
-  const gas = await ctx.client.estimateContractGas({ ...call, account: wallet.account } as Parameters<typeof ctx.client.estimateContractGas>[0]);
   let hash: Hash | undefined;
   let lastErr: unknown;
   for (let i = 0; i < 3 && !hash; i++) {
@@ -158,7 +169,10 @@ async function relay(ctx: Ctx, kind: string, call: Call, requester?: string) {
     .run();
   const receipt = await ctx.client.waitForTransactionReceipt({ hash, timeout: 60_000 });
   await ctx.env.DB.prepare("UPDATE relays SET status = ? WHERE tx_hash = ?").bind(receipt.status, hash).run();
-  if (receipt.status !== "success") throw new RelayError(502, "Reverted", "The transaction reverted on chain.");
+  if (receipt.status !== "success") {
+    if (opts.expectRevertGas) return receipt;
+    throw new RelayError(502, "Reverted", "The transaction reverted on chain.");
+  }
   await ingestLogs(ctx, receipt.logs);
   return receipt;
 }
@@ -189,6 +203,15 @@ export async function relayCancel(ctx: Ctx, body: z.infer<typeof CancelBody>) {
     functionName: "cancelBySig",
     args: [body.subId, body.deadline, body.sig],
   });
+  return { txHash: receipt.transactionHash };
+}
+
+/**
+ * "Pay now": anyone may trigger the charge of a due period (the contract is permissionless).
+ * Used after a top-up so a past-due subscription recovers right away instead of at the next retry.
+ */
+export async function relayCharge(ctx: Ctx, subId: bigint) {
+  const receipt = await relay(ctx, "charge", { address: ctx.dep.renew, abi: renewAbi, functionName: "charge", args: [subId] });
   return { txHash: receipt.transactionHash };
 }
 
