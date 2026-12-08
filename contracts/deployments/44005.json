@@ -1,0 +1,11 @@
+{
+  "agentAccountFactory": "0x2a406E24394D011EaA95421575CE0fAB091E98Fa",
+  "agentPlan": 3,
+  "chainId": 44005,
+  "livePlan": 1,
+  "merchant": "0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236",
+  "monthlyPlan": 2,
+  "renew": "0xB7BC366740ebF417c677160Ca6d5B83835FC23Da",
+  "startBlock": 5176094,
+  "token": "0x456569838f1d43009A91ebA4263147Afd7233483"
+}
