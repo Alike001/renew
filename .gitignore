@@ -35,3 +35,4 @@ services/.wrangler/
 services/dist/
 services/.data/
 services/.live.vars
+mcp/dist/
