@@ -49,7 +49,8 @@ Renew is a **standing order for stablecoins** that the subscriber stays in contr
 **`AgentAccount.sol`** (smart account for AI agents)
 - Owner (a human EOA) plus one **agent key** with a policy: `maxPricePerPeriod`, `maxActiveSubs`, `allowedMerchants[]`, `expiresAt`, `revoked`.
 - `isValidSignature` (ERC-1271) returns valid for a Renew mandate or tUSD8 permit **only if** it was signed by the owner, or by the agent key *within policy*. The account parses the EIP-712 payload to check price, merchant and count.
-- Owner actions: deposit/withdraw tUSD8, update policy, revoke agent instantly, cancel any subscription.
+- Owner actions: deposit/withdraw tUSD8, update policy, revoke agent instantly, cancel any subscription. Every owner action also works **by signature** (`executeBySig`), so the owner needs no gas either.
+- **`AgentAccountFactory`**: the relayer deploys accounts (CREATE2). The address commits to owner + starting policy + merchant list, so nobody can deploy an account at "your" address with a different policy.
 - The agent never holds funds and never needs gas. Compromise of the agent key → at most the policy limits.
 
 **Tests:** Foundry unit tests, **fork tests against the real tUSD8** (chain 440050 fork), and invariant/fuzz tests:

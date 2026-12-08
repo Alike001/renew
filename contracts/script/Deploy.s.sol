@@ -37,7 +37,7 @@ contract Deploy is Script {
         // Demo merchant plans. Short periods let a 3-minute video show real renewals on chain.
         uint256 livePlan = renew.createPlan(
             payout,
-            2e6,
+            1e5, // 0.10 tUSD8: the faucet gives 5 tUSD8, enough for ~50 live renewals
             3 minutes,
             2 minutes,
             '{"name":"Writer Pro (live demo)","business":"Demo AI writing tool","every":"3 minutes"}'
@@ -51,7 +51,7 @@ contract Deploy is Script {
         );
         uint256 agentPlan = renew.createPlan(
             payout,
-            5e5,
+            5e4, // 0.05 tUSD8
             5 minutes,
             3 minutes,
             '{"name":"Market data feed (for agents)","business":"Demo data API","every":"5 minutes"}'
