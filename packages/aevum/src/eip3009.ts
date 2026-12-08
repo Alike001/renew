@@ -1,9 +1,9 @@
 import type { Address, Hex } from "viem";
 import { tusd8Domain } from "./contracts";
 
-/** EIP-712 types for the message a buyer signs to pay `Checkout.payWithAuthorization`. */
-export const receiveWithAuthorizationTypes = {
-  ReceiveWithAuthorization: [
+/** EIP-3009 transferWithAuthorization: a gasless token transfer the sender signs and anyone submits. */
+export const transferWithAuthorizationTypes = {
+  TransferWithAuthorization: [
     { name: "from", type: "address" },
     { name: "to", type: "address" },
     { name: "value", type: "uint256" },
@@ -13,27 +13,21 @@ export const receiveWithAuthorizationTypes = {
   ],
 } as const;
 
-export interface CheckoutAuthorization {
+export interface TransferAuthorization {
   from: Address;
-  /** Must be the Checkout contract. */
   to: Address;
   value: bigint;
   validAfter: bigint;
   validBefore: bigint;
-  /** Must be `Checkout.authorizationNonce(orderId)`. */
+  /** Any unused random 32 bytes. */
   nonce: Hex;
 }
 
-/**
- * Typed data for `signTypedData` (viem / wagmi). Pass the result straight to the wallet.
- *
- *   const sig = await walletClient.signTypedData({ account, ...checkoutTypedData(...) })
- */
-export function checkoutTypedData(chainId: number, token: Address, message: CheckoutAuthorization) {
+export function transferAuthorizationTypedData(chainId: number, token: Address, message: TransferAuthorization) {
   return {
     domain: tusd8Domain(chainId, token),
-    types: receiveWithAuthorizationTypes,
-    primaryType: "ReceiveWithAuthorization" as const,
+    types: transferWithAuthorizationTypes,
+    primaryType: "TransferWithAuthorization" as const,
     message,
   };
 }

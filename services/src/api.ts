@@ -67,7 +67,9 @@ app.onError((err, c) => {
   return c.json({ error: "Internal", message: "Something went wrong." }, 500);
 });
 
-const ip = (c: Context<App>) => c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? "local";
+/** The visitor's IP. Requests arrive through the web app's /api rewrite, so the first X-Forwarded-For hop is the visitor. */
+const ip = (c: Context<App>) =>
+  c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || c.req.header("cf-connecting-ip") || "local";
 const addrParam = (v: string | undefined) => (v && isAddress(v) ? lower(v) : null);
 
 // ------------------------------------------------------------------------------------------------

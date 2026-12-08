@@ -1,8 +1,9 @@
-import { agentAccountAbi, agentAccountFactoryAbi, CHARGE_RESULT, permitBytesAbi, renewAbi } from "@aevum-kit/aevum";
+import { agentAccountAbi, agentAccountFactoryAbi, CHARGE_RESULT, mandateTypedData, permitBytesAbi, renewAbi } from "@aevum-kit/aevum";
 import {
   BaseError,
   ContractFunctionRevertedError,
   getAddress,
+  hashTypedData,
   isAddress,
   isHex,
   parseEventLogs,
@@ -191,19 +192,42 @@ export async function relaySubscribe(ctx: Ctx, body: z.infer<typeof SubscribeBod
   const m = body.mandate;
   if (m.deadline < BigInt(await chainNow(ctx))) throw new RelayError(400, "SignatureExpired", FRIENDLY.SignatureExpired);
   const permit = body.permit ?? { value: 0n, deadline: 0n, signature: "0x" as Hex };
-  const receipt = await relay(
-    ctx,
-    "subscribe",
-    {
-      address: ctx.dep.renew,
-      abi: renewAbi,
-      functionName: "subscribe",
-      args: [m, body.mandateSig, permit],
-    },
-    m.subscriber,
-  );
+  let receipt;
+  try {
+    receipt = await relay(
+      ctx,
+      "subscribe",
+      {
+        address: ctx.dep.renew,
+        abi: renewAbi,
+        functionName: "subscribe",
+        args: [m, body.mandateSig, permit],
+      },
+      m.subscriber,
+    );
+  } catch (e) {
+    throw await agentReason(ctx, m, body.mandateSig, e);
+  }
   const ev = parseEventLogs({ abi: renewAbi, logs: receipt.logs, eventName: "Subscribed" })[0];
   return { txHash: receipt.transactionHash, subId: ev ? Number(ev.args.subId) : null };
+}
+
+/**
+ * If the subscriber is an agent account and the signature was refused, ask the account why
+ * (its policy explains itself on chain): "price above limit", "business not approved", …
+ */
+async function agentReason(ctx: Ctx, m: z.infer<typeof SubscribeBody>["mandate"], sig: Hex, e: unknown): Promise<unknown> {
+  if (!(e instanceof RelayError) || e.code !== "InvalidSignature") return e;
+  const known = await ctx.env.DB.prepare("SELECT 1 FROM agent_accounts WHERE account = ?").bind(lower(m.subscriber)).first();
+  if (!known) return e;
+  try {
+    const digest = hashTypedData(mandateTypedData(ctx.chain.id, ctx.dep.renew, m));
+    const [ok, reason] = await ctx.client.readContract({ address: m.subscriber, abi: agentAccountAbi, functionName: "checkAgentSignature", args: [digest, sig] });
+    if (!ok) return new RelayError(403, "AgentRefused", `The agent account refused: ${reason}.`);
+  } catch {
+    // fall through to the generic error
+  }
+  return e;
 }
 
 export async function relayCancel(ctx: Ctx, body: z.infer<typeof CancelBody>) {

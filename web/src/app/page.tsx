@@ -1,198 +1,162 @@
 "use client";
 
-import { links, TUSD8_ADDRESS, erc20Abi } from "@aevum-kit/aevum";
-import { formatEther, formatUnits } from "viem";
-import { useAccount, useBalance, useBytecode, useReadContract, useWatchAsset } from "wagmi";
-import { CheckIcon, CrossIcon, WarnIcon } from "@/components/Icons";
-import { useToken } from "@/components/useToken";
-import { useNetwork } from "@/lib/network";
-import { short } from "@/lib/order";
+import Link from "next/link";
+import { useApi, useConfig, type ActivityEvent, type Plan } from "@/lib/api";
+import { relative, usd } from "@/lib/format";
+import { ArrowIcon, BlockIcon, BotIcon, CheckIcon, CrossIcon, RetryIcon, ShieldIcon } from "@/components/Icons";
+import { describe, Proof } from "@/components/ui";
 
-type Status = "ok" | "warn" | "bad" | "idle";
-interface Check {
-  title: string;
-  status: Status;
-  value: string;
-  detail: string;
-  action?: { label: string; href?: string; onClick?: () => void };
+interface Stats {
+  subscriptions: number;
+  renewals: number;
+  failedAttempts: number;
+  recovered: number;
+  volume: string;
 }
 
-const DISCORD_FAUCET = "Verify in the QDay Discord, then run /faucet <your address> (1 tQDAY + 5 tUSD8, once). Docs › Get test tokens has the steps.";
-
-// Shown on a fork, where balances surprise people: they are the real testnet balances.
-const FORK_COPY = "Copied from Aevum testnet when the fork started. Spending it here doesn't touch the real testnet.";
-
-export default function SetupPage() {
-  const { net, select } = useNetwork();
-  const appChain = net.chain;
-  const chainMode = net.key;
-  const checkoutAddress = net.checkout;
-  const { address, isConnected, chainId, connector } = useAccount();
-  const onChain = isConnected && chainId === appChain.id;
-  const token = useToken();
-
-  const gas = useBalance({ address, chainId: appChain.id, query: { enabled: onChain } });
-  const tokenBal = useReadContract({
-    address: token.address,
-    abi: erc20Abi,
-    functionName: "balanceOf",
-    args: address ? [address] : undefined,
-    chainId: appChain.id,
-    query: { enabled: onChain && Boolean(token.address) },
-  });
-  const code = useBytecode({ address: checkoutAddress, chainId: appChain.id, query: { enabled: Boolean(checkoutAddress) } });
-
-  // Wallets don't list tokens on custom networks by themselves. This asks the wallet to show it
-  // on the network it is on now (the app's network, since the button only shows when onChain).
-  const { watchAsset } = useWatchAsset();
-  const addToken =
-    onChain && token.address
-      ? {
-          label: `Add ${token.symbol} to wallet`,
-          onClick: () =>
-            watchAsset({ type: "ERC20", options: { address: token.address!, symbol: token.symbol, decimals: token.decimals } }),
-        }
-      : undefined;
-
-  const gasValue = gas.data?.value;
-  const tokenValue = tokenBal.data;
-
-  const checks: Check[] = [
-    isConnected
-      ? { title: "Wallet connected", status: "ok", value: short(address ?? ""), detail: `${connector?.name ?? "Wallet"} is connected.` }
-      : { title: "Wallet connected", status: "bad", value: "not connected", detail: "Connect MetaMask, Rabby or any browser wallet with the button at the top right." },
-    !isConnected
-      ? { title: "Network", status: "idle", value: "—", detail: `Needs ${appChain.name} (${appChain.id}).` }
-      : onChain
-        ? { title: "Network", status: "ok", value: `chain ${appChain.id}`, detail: `Connected to ${appChain.rpcUrls.default.http[0]}.` }
-        : {
-            title: "Network",
-            status: "bad",
-            value: `chain ${chainId}`,
-            detail: `Switch to ${appChain.name} (${appChain.id}). Your wallet will offer to add it.`,
-            action: { label: "Switch network", onClick: () => select(net.key) },
-          },
-    !onChain || gasValue === undefined
-      ? { title: `Gas (${appChain.nativeCurrency.symbol})`, status: "idle", value: "—", detail: "Pays for transactions. Gasless checkout doesn't need it." }
-      : gasValue > 0n
-        ? { title: `Gas (${appChain.nativeCurrency.symbol})`, status: "ok", value: `${Number(formatEther(gasValue)).toFixed(4)} ${appChain.nativeCurrency.symbol}`, detail: chainMode === "fork" ? FORK_COPY : "1 tQDAY covers hundreds of contract calls at 1 gwei." }
-        : chainMode === "aevum"
-          ? { title: "Gas (tQDAY)", status: "warn", value: "0 tQDAY", detail: DISCORD_FAUCET, action: { label: "Open web faucet", href: links.faucetWeb } }
-          : { title: "Gas", status: "warn", value: "0", detail: chainMode === "fork" ? "Give yourself tQDAY and tUSD8 with `make deal TO=<address>`." : "Import one of anvil's default accounts into your wallet (local chain only)." },
-    !onChain || tokenValue === undefined
-      ? { title: `${token.symbol} balance`, status: "idle", value: "—", detail: "The stablecoin the checkout uses (6 decimals)." }
-      : tokenValue > 0n
-        ? { title: `${token.symbol} balance`, status: "ok", value: `${formatUnits(tokenValue, token.decimals)} ${token.symbol}`, detail: chainMode === "fork" ? "Ready to pay. Also copied from Aevum testnet." : "Ready to pay.", action: addToken }
-        : chainMode === "aevum"
-          ? { title: "tUSD8 balance", status: "warn", value: "0 tUSD8", detail: DISCORD_FAUCET, action: addToken }
-          : { title: `${token.symbol} balance`, status: "warn", value: "0", detail: chainMode === "fork" ? "On a fork, give yourself tUSD8 with `make deal TO=<address>`." : "MockUSD8 lets anyone mint: `make mint TO=<address>`.", action: addToken },
-    !checkoutAddress
-      ? { title: "Checkout contract", status: "warn", value: "not set", detail: chainMode === "aevum" ? "Deploy it with `make deploy-aevum`, then set NEXT_PUBLIC_CHECKOUT_AEVUM in web/.env.local." : chainMode === "fork" ? "Deploy it with `make deploy-fork`, then set NEXT_PUBLIC_CHECKOUT_FORK in web/.env.local." : "Deploy it with `make deploy-local`, then set NEXT_PUBLIC_CHECKOUT_LOCAL in web/.env.local." }
-      : code.isLoading
-        ? { title: "Checkout contract", status: "idle", value: short(checkoutAddress), detail: "Looking it up…" }
-        : code.data && code.data !== "0x"
-          ? { title: "Checkout contract", status: "ok", value: short(checkoutAddress), detail: "Deployed and reachable." }
-          : { title: "Checkout contract", status: "bad", value: short(checkoutAddress), detail: `No contract at this address on ${appChain.name}. Check the address in web/.env.local.` },
-  ];
-
-  const passed = checks.filter((c) => c.status === "ok").length;
-  const left = checks.length - passed;
+export default function Home() {
+  const { data: cfg } = useConfig();
+  const stats = useApi<Stats>("/v1/stats", { refetchMs: 10000 });
+  const activity = useApi<{ events: ActivityEvent[] }>("/v1/activity?limit=8", { refetchMs: 6000 });
+  const plans = useApi<{ plans: Plan[] }>("/v1/plans");
+  const names = new Map((plans.data?.plans ?? []).map((p) => [p.id, p.metadata.name ?? `plan #${p.id}`]));
+  const now = Math.floor(Date.now() / 1000);
+  const live = cfg?.demo.livePlan ?? 1;
 
   return (
     <main className="shell">
-      <section className="page-head">
-        <div>
-          <p className="eyebrow">Step 0 · Before you build</p>
-          <h1>Is your setup ready for Aevum?</h1>
-          <p className="lede">We check your wallet, network, balances and contract, and tell you exactly what to fix.</p>
+      <section className="hero">
+        <div className="stack-lg">
+          <span className="eyebrow">Stablecoin subscriptions on QDay Aevum</span>
+          <h1>
+            Card declined? Pay with the dollars <em>you already hold.</em>
+          </h1>
+          <p className="lead">
+            Renew is a card on file for stablecoins. Subscribe once with two signatures. It renews by itself, tells you before it does, and cancels in one tap. The contract
+            makes sure a business can never take more than you agreed.
+          </p>
+          <div className="row">
+            <Link className="btn primary lg" href="/try">Try it live in 3 minutes, no wallet <ArrowIcon /></Link>
+            <Link className="btn lg" href={`/pay/${live}`}>Subscribe with my wallet</Link>
+          </div>
+          <span className="small muted">Running on QDay Aevum testnet with tUSD8. Test tokens only.</span>
         </div>
-        <div className="score" aria-live="polite">
-          <span className="score-num">
-            {passed}
-            <small> / {checks.length}</small>
-          </span>
-          <span style={{ fontSize: 13, fontWeight: 600, color: left ? "var(--warn)" : "var(--good)" }}>
-            {left ? `${left} item${left > 1 ? "s" : ""} to fix` : "Ready to build"}
-          </span>
+        <div className="versus" aria-label="A declined card renewal next to a Renew renewal">
+          <div className="receipt declined">
+            <div className="head"><span className="event-icon bad"><CrossIcon /></span>Naira card</div>
+            <div className="line"><span>ChatGPT Plus</span><span>$20.00</span></div>
+            <div className="line"><span>Status</span><span style={{ color: "var(--bad)" }}>DECLINED</span></div>
+            <div className="line"><span>Reason</span><span>FX limit</span></div>
+            <hr className="divider" />
+            <div className="small" style={{ fontFamily: "var(--font-body)" }}>Your subscription was paused. Update your payment method.</div>
+          </div>
+          <div className="receipt ok">
+            <div className="head"><span className="event-icon good"><CheckIcon /></span>Renew</div>
+            <div className="line"><span>Writer Pro</span><span>20.00 tUSD8</span></div>
+            <div className="line"><span>Status</span><span style={{ color: "var(--good)" }}>RENEWED</span></div>
+            <div className="line"><span>Gas</span><span>0</span></div>
+            <hr className="divider" />
+            <div className="small" style={{ fontFamily: "var(--font-body)" }}>Paid from your wallet. Next renewal 8 Jan. Cancel any time.</div>
+          </div>
         </div>
       </section>
 
-      <section className="grid-2" aria-label="Checks">
-        <div className="card flush">
-          {checks.map((c) => (
-            <div className="check" key={c.title}>
-              <div className={`chip ${c.status}`}>
-                {c.status === "ok" ? <CheckIcon /> : c.status === "bad" ? <CrossIcon /> : c.status === "warn" ? <WarnIcon /> : null}
-              </div>
-              <div className="check-body">
-                <div className="check-top">
-                  <span className="check-title">{c.title}</span>
-                  <span className={`check-value ${c.status === "warn" ? "warn" : c.status === "bad" ? "bad" : ""}`}>{c.value}</span>
+      <section className="strip" aria-label="Live from the chain">
+        <div className="kpi"><span className="label">Subscriptions</span><span className="value">{stats.data?.subscriptions ?? "—"}</span><span className="hint">on Aevum, all time</span></div>
+        <div className="kpi"><span className="label">Automatic renewals</span><span className="value">{stats.data?.renewals ?? "—"}</span><span className="hint">nobody clicked anything</span></div>
+        <div className="kpi"><span className="label">Recovered after a failure</span><span className="value">{stats.data?.recovered ?? "—"}</span><span className="hint">revenue cards would lose</span></div>
+        <div className="kpi"><span className="label">Paid through Renew</span><span className="value">{stats.data ? usd(stats.data.volume) : "—"}</span><span className="hint">tUSD8</span></div>
+      </section>
+
+      <section className="stack-lg">
+        <div className="stack" style={{ maxWidth: 680 }}>
+          <span className="eyebrow">The problem</span>
+          <h2>Millions of people can&apos;t pay for the software they use.</h2>
+          <p className="muted">
+            Nigerian naira cards are routinely declined, or capped at $20–50 a month, by dollar merchants. ChatGPT Plus is the most common reason Nigerians get a virtual card at
+            all. People in other countries with currency controls hit the same wall, and many of them already hold dollar stablecoins. But on chain there is no &quot;card on file&quot;: you either pay by hand every month, or sign an unlimited approval and hope.
+            Renew is the missing piece. A bounded, cancellable mandate that a business can collect on, and that the chain enforces.
+          </p>
+        </div>
+        <div className="grid-3">
+          <div className="card stack">
+            <span className="step-num">1</span>
+            <h3>Subscribe once</h3>
+            <p className="small muted">Two signatures: the mandate (price, period, how many periods) and a tUSD8 permit. No gas, because Renew&apos;s relayer pays it.</p>
+          </div>
+          <div className="card stack">
+            <span className="step-num">2</span>
+            <h3>It renews by itself</h3>
+            <p className="small muted">The billing assistant charges each period on time. You get a reminder first, a warning if you&apos;re short, and failed charges are retried for a grace window.</p>
+          </div>
+          <div className="card stack">
+            <span className="step-num">3</span>
+            <h3>Cancel in one tap</h3>
+            <p className="small muted">One signature. From that block on, the contract refuses every charge. Or revoke everything at once.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="grid-2">
+        <div className="card stack">
+          <div className="row"><ShieldIcon /><h3>What the contract guarantees</h3></div>
+          <ul className="stack small" style={{ margin: 0, paddingLeft: 18 }}>
+            <li>Never more than the signed price, never twice in a period.</li>
+            <li>Never after you cancel, and never past the number of periods you agreed to.</li>
+            <li>No back-charging: a period not paid within its grace window is skipped for good.</li>
+            <li>One bad wallet never blocks a batch: failures are recorded on chain, everyone else is charged.</li>
+            <li>Agents can subscribe only within limits their owner set, enforced by ERC-1271.</li>
+          </ul>
+        </div>
+        <div className="card stack">
+          <div className="row between"><h3>Live on Aevum right now</h3><span className="pill good"><span className="dot live" /> live</span></div>
+          <div className="list">
+            {(activity.data?.events ?? []).map((e) => {
+              const d = describe(e, names);
+              return (
+                <div key={`${e.tx_hash}-${e.log_index}`} className="row" style={{ flexWrap: "nowrap" }}>
+                  <span className={`event-icon ${d.tone}`}>{d.icon}</span>
+                  <span className="small" style={{ flex: 1 }}>{d.text}</span>
+                  <span className="tiny faint" style={{ whiteSpace: "nowrap" }}>{relative(e.ts, now)}</span>
+                  <Proof tx={e.tx_hash} label="" />
                 </div>
-                <p className="check-detail">{c.detail}</p>
-                {c.action && (
-                  <div className="check-action">
-                    {c.action.href ? (
-                      <a className="btn small" href={c.action.href} target="_blank" rel="noreferrer">
-                        {c.action.label}
-                      </a>
-                    ) : (
-                      <button type="button" className="btn small" onClick={c.action.onClick}>
-                        {c.action.label}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="stack">
-          <div className="card">
-            <h2>Network details</h2>
-            <p className="sub">
-              Already set in <code>packages/aevum/src/chain.ts</code>.
-              {chainMode === "fork" && " Balances start as a copy of Aevum testnet; what you spend here stays on your machine."}
-            </p>
-            <dl className="kv">
-              <dt>Name</dt>
-              <dd>{appChain.name}</dd>
-              <dt>Chain ID</dt>
-              <dd>{appChain.id}</dd>
-              <dt>RPC</dt>
-              <dd>{appChain.rpcUrls.default.http[0]}</dd>
-              <dt>Explorer</dt>
-              <dd>{net.hasExplorer ? links.explorer.replace("https://", "") : "none (local chain)"}</dd>
-              <dt>tUSD8</dt>
-              <dd>{chainMode === "local" ? "MockUSD8 (local)" : `${short(TUSD8_ADDRESS)} · 6 dec`}</dd>
-              <dt>EVM</dt>
-              <dd>shanghai</dd>
-            </dl>
-            {isConnected && !onChain && (
-              <button type="button" className="btn secondary block" style={{ marginTop: 16 }} onClick={() => select(net.key)}>
-                Add {appChain.name} to wallet
-              </button>
-            )}
-          </div>
-
-          <div className="card info">
-            <h2>Known gotchas</h2>
-            <ul>
-              <li>
-                Compile with <code>evm_version = &quot;shanghai&quot;</code>. Cancun builds deploy, then fail with <em>invalid opcode: MCOPY</em>.
-              </li>
-              <li>
-                <code>eth_getLogs</code> accepts at most 1,000 blocks per call. Use <code>getLogsChunked</code> from the kit.
-              </li>
-              <li>No WebSocket RPC. Poll over HTTPS.</li>
-              <li>Contract verification on the explorer isn&apos;t available yet. Link your repo and deployment in your submission instead.</li>
-              <li>
-                Judging counts activity <strong>on Aevum</strong>. Payments that settle only on another chain don&apos;t count.
-              </li>
-            </ul>
+              );
+            })}
+            {!activity.data?.events.length ? <span className="small muted">Waiting for the first event…</span> : null}
           </div>
         </div>
+      </section>
+
+      <section className="stack">
+        <h2>Pick your door</h2>
+        <div className="grid-3">
+          <Link href="/me" className="card door">
+            <RetryIcon />
+            <h3>I&apos;m subscribing</h3>
+            <p className="small muted">See everything you pay for, what renews when, whether your balance covers it, and cancel anything.</p>
+            <span className="arrow">My subscriptions →</span>
+          </Link>
+          <Link href="/merchant" className="card door">
+            <CheckIcon />
+            <h3>I run a business</h3>
+            <p className="small muted">Create a plan, share a checkout link or button, get signed webhooks, and see the revenue that retries recovered.</p>
+            <span className="arrow">Business dashboard →</span>
+          </Link>
+          <Link href="/agents" className="card door">
+            <BotIcon />
+            <h3>I&apos;m building an AI agent</h3>
+            <p className="small muted">Give an agent its own account that can subscribe to data and tools, but only within limits you set. Works over MCP.</p>
+            <span className="arrow">Agent accounts →</span>
+          </Link>
+        </div>
+      </section>
+
+      <section className="card soft row between">
+        <div className="stack" style={{ gap: 4 }}>
+          <h3>See it refuse a charge</h3>
+          <p className="small muted">The tour ends by trying to take money from a cancelled subscription. The chain says no, and you can open that failed transaction yourself.</p>
+        </div>
+        <Link className="btn primary" href="/try"><BlockIcon /> Take the live tour</Link>
       </section>
     </main>
   );
