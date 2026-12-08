@@ -1,0 +1,24 @@
+name = "renew-api"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The billing assistant, indexer and webhook sender run every minute.
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "renew"
+database_id = "00000000-0000-0000-0000-000000000000" # set by `wrangler d1 create renew`
+migrations_dir = "migrations"
+
+[vars]
+CHAIN_ID = "44005"
+APP_URL = "https://renew.iamalikex.tech"
+ALLOWED_ORIGINS = "https://renew.iamalikex.tech,http://localhost:3000"
+CLAUDE_MODEL = "claude-opus-5-5"
+
+# Secrets (set with `wrangler secret put NAME`, never in this file):
+#   RELAYER_PRIVATE_KEY, BILLING_PRIVATE_KEY, SESSION_SECRET
+#   ANTHROPIC_API_KEY (optional), TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_NAME, TELEGRAM_WEBHOOK_SECRET (optional)

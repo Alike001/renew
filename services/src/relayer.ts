@@ -1,0 +1,272 @@
+import { agentAccountAbi, agentAccountFactoryAbi, CHARGE_RESULT, permitBytesAbi, renewAbi } from "@aevum-kit/aevum";
+import {
+  BaseError,
+  ContractFunctionRevertedError,
+  getAddress,
+  isAddress,
+  isHex,
+  parseEventLogs,
+  type Abi,
+  type Address,
+  type Hash,
+  type Hex,
+} from "viem";
+import { z } from "zod";
+import { chainNow, lower, now, walletFor, type Ctx } from "./env";
+import { ingestLogs } from "./indexer";
+
+/**
+ * Gasless relayer. Subscribers, owners and agents sign; the relayer pays the gas.
+ * It only ever calls Renew, tUSD8.permit (spender = Renew), the factory, or a factory-made
+ * AgentAccount, and it simulates every call first so a bad request costs nothing.
+ */
+
+const addr = z.string().refine(isAddress, "not an address").transform((a) => getAddress(a));
+const hex = z.string().refine((x) => isHex(x), "not hex").transform((x) => x as Hex);
+const uint = z.union([z.string(), z.number()]).transform((x, c) => {
+  try {
+    const v = BigInt(x);
+    if (v < 0n) throw new Error();
+    return v;
+  } catch {
+    c.addIssue({ code: "custom", message: "not an unsigned integer" });
+    return z.NEVER;
+  }
+});
+
+export const SubscribeBody = z.object({
+  mandate: z.object({
+    subscriber: addr,
+    planId: uint,
+    price: uint,
+    period: uint,
+    grace: uint,
+    maxPeriods: uint,
+    nonce: uint,
+    deadline: uint,
+  }),
+  mandateSig: hex,
+  permit: z.object({ value: uint, deadline: uint, signature: hex }).nullable().optional(),
+});
+
+export const CancelBody = z.object({ subId: uint, deadline: uint, sig: hex });
+
+export const PermitBody = z.object({ owner: addr, value: uint, deadline: uint, signature: hex });
+
+export const CreateAccountBody = z.object({
+  owner: addr,
+  policy: z.object({
+    agent: addr,
+    expiresAt: uint,
+    minPeriod: uint,
+    maxPeriods: uint,
+    maxSubscriptions: uint,
+    maxPrice: uint,
+    maxAllowance: uint,
+  }),
+  merchants: z.array(addr).max(20),
+  salt: uint.default(0n),
+});
+
+export const ExecuteBody = z.object({ account: addr, target: addr, data: hex, deadline: uint, sig: hex });
+
+export class RelayError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const FRIENDLY: Record<string, string> = {
+  PlanNotFound: "This plan doesn't exist.",
+  PlanInactive: "This plan is paused by the business.",
+  TermsMismatch: "The plan's price or period doesn't match what was signed. Reload and sign again.",
+  BadMaxPeriods: "The number of periods must be between 1 and 1000.",
+  SignatureExpired: "The signature has expired. Please sign again.",
+  NonceUsed: "This subscription request was already submitted.",
+  InvalidSignature: "The signature doesn't match the account.",
+  SubscriptionNotFound: "This subscription doesn't exist.",
+  NotSubscriber: "Only the subscriber can cancel.",
+  AlreadyClosed: "This subscription is already cancelled or ended.",
+  NotOwner: "Only the account owner can do this.",
+  CallFailed: "The account's call failed.",
+  ZeroAddress: "An address is missing.",
+};
+
+const CHARGE_FRIENDLY: Record<string, string> = {
+  InsufficientBalance: "The wallet doesn't have enough tUSD8 for the first payment.",
+  InsufficientAllowance: "Renew isn't approved to collect the first payment. Sign the approval too.",
+  TransferFailed: "The token transfer failed.",
+  NotDue: "Nothing is due.",
+};
+
+/** Turn a viem revert into a RelayError with a plain-language message. */
+export function explainRevert(e: unknown): RelayError {
+  if (e instanceof RelayError) return e;
+  if (e instanceof BaseError) {
+    const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
+    const name = rev?.data?.errorName;
+    if (name === "ChargeNotPossible") {
+      const reason = CHARGE_RESULT[Number(rev?.data?.args?.[0])] ?? "Unknown";
+      return new RelayError(400, `ChargeNotPossible:${reason}`, CHARGE_FRIENDLY[reason] ?? "The first payment couldn't be collected.");
+    }
+    if (name) return new RelayError(400, name, FRIENDLY[name] ?? name);
+    if (rev?.reason) return new RelayError(400, "Reverted", rev.reason);
+    return new RelayError(502, "ChainError", e.shortMessage);
+  }
+  return new RelayError(500, "Internal", e instanceof Error ? e.message : String(e));
+}
+
+interface Call {
+  address: Address;
+  abi: Abi;
+  functionName: string;
+  args: readonly unknown[];
+}
+
+/** Simulate, send (legacy tx, retry on nonce races), wait, and index the receipt. */
+async function relay(ctx: Ctx, kind: string, call: Call, requester?: string) {
+  const wallet = walletFor(ctx, "relayer");
+  try {
+    await ctx.client.simulateContract({ ...call, account: wallet.account } as Parameters<typeof ctx.client.simulateContract>[0]);
+  } catch (e) {
+    throw explainRevert(e);
+  }
+  const gas = await ctx.client.estimateContractGas({ ...call, account: wallet.account } as Parameters<typeof ctx.client.estimateContractGas>[0]);
+  let hash: Hash | undefined;
+  let lastErr: unknown;
+  for (let i = 0; i < 3 && !hash; i++) {
+    try {
+      hash = await wallet.writeContract({
+        ...call,
+        type: "legacy",
+        gas: (gas * 13n) / 10n,
+        nonce: await ctx.client.getTransactionCount({ address: wallet.account.address, blockTag: "pending" }),
+      } as never);
+    } catch (e) {
+      lastErr = e;
+      const msg = e instanceof Error ? e.message.toLowerCase() : "";
+      if (!msg.includes("nonce") && !msg.includes("replacement")) break;
+    }
+  }
+  if (!hash) throw explainRevert(lastErr);
+  await ctx.env.DB.prepare("INSERT OR IGNORE INTO relays (tx_hash, kind, requester, status, created_at) VALUES (?, ?, ?, 'sent', ?)")
+    .bind(hash, kind, requester ? lower(requester) : null, now())
+    .run();
+  const receipt = await ctx.client.waitForTransactionReceipt({ hash, timeout: 60_000 });
+  await ctx.env.DB.prepare("UPDATE relays SET status = ? WHERE tx_hash = ?").bind(receipt.status, hash).run();
+  if (receipt.status !== "success") throw new RelayError(502, "Reverted", "The transaction reverted on chain.");
+  await ingestLogs(ctx, receipt.logs);
+  return receipt;
+}
+
+export async function relaySubscribe(ctx: Ctx, body: z.infer<typeof SubscribeBody>) {
+  const m = body.mandate;
+  if (m.deadline < BigInt(await chainNow(ctx))) throw new RelayError(400, "SignatureExpired", FRIENDLY.SignatureExpired);
+  const permit = body.permit ?? { value: 0n, deadline: 0n, signature: "0x" as Hex };
+  const receipt = await relay(
+    ctx,
+    "subscribe",
+    {
+      address: ctx.dep.renew,
+      abi: renewAbi,
+      functionName: "subscribe",
+      args: [m, body.mandateSig, permit],
+    },
+    m.subscriber,
+  );
+  const ev = parseEventLogs({ abi: renewAbi, logs: receipt.logs, eventName: "Subscribed" })[0];
+  return { txHash: receipt.transactionHash, subId: ev ? Number(ev.args.subId) : null };
+}
+
+export async function relayCancel(ctx: Ctx, body: z.infer<typeof CancelBody>) {
+  const receipt = await relay(ctx, "cancel", {
+    address: ctx.dep.renew,
+    abi: renewAbi,
+    functionName: "cancelBySig",
+    args: [body.subId, body.deadline, body.sig],
+  });
+  return { txHash: receipt.transactionHash };
+}
+
+/** Set Renew's allowance by permit: top up for upcoming renewals, or 0 to revoke everything. */
+export async function relayPermit(ctx: Ctx, body: z.infer<typeof PermitBody>) {
+  const receipt = await relay(
+    ctx,
+    body.value === 0n ? "revoke" : "permit",
+    {
+      address: ctx.dep.token,
+      abi: permitBytesAbi,
+      functionName: "permit",
+      args: [body.owner, ctx.dep.renew, body.value, body.deadline, body.signature],
+    },
+    body.owner,
+  );
+  return { txHash: receipt.transactionHash };
+}
+
+export async function relayCreateAccount(ctx: Ctx, body: z.infer<typeof CreateAccountBody>) {
+  const p = body.policy;
+  const t = await chainNow(ctx);
+  if (p.expiresAt <= BigInt(t)) throw new RelayError(400, "BadPolicy", "The agent's permission must expire in the future.");
+  if (p.expiresAt > BigInt(t + 366 * 86400)) throw new RelayError(400, "BadPolicy", "Pick an expiry within a year.");
+  const policy = {
+    agent: p.agent,
+    expiresAt: Number(p.expiresAt),
+    minPeriod: Number(p.minPeriod),
+    maxPeriods: Number(p.maxPeriods),
+    maxSubscriptions: Number(p.maxSubscriptions),
+    maxPrice: p.maxPrice,
+    maxAllowance: p.maxAllowance,
+  };
+  const args = [body.owner, policy, body.merchants, body.salt] as const;
+  const account = await ctx.client.readContract({
+    address: ctx.dep.agentAccountFactory,
+    abi: agentAccountFactoryAbi,
+    functionName: "accountAddress",
+    args,
+  });
+  const code = await ctx.client.getCode({ address: account });
+  if (code && code !== "0x") return { account, txHash: null, existed: true };
+  const receipt = await relay(
+    ctx,
+    "create-account",
+    { address: ctx.dep.agentAccountFactory, abi: agentAccountFactoryAbi, functionName: "create", args },
+    body.owner,
+  );
+  return { account, txHash: receipt.transactionHash, existed: false };
+}
+
+/** Owner actions on an AgentAccount (revoke agent, change policy, withdraw, cancel) by signature. */
+export async function relayExecute(ctx: Ctx, body: z.infer<typeof ExecuteBody>) {
+  const known = await ctx.env.DB.prepare("SELECT 1 FROM agent_accounts WHERE account = ?").bind(lower(body.account)).first();
+  if (!known) throw new RelayError(400, "UnknownAccount", "Only accounts made by the Renew factory can be relayed.");
+  const owner = await ctx.client.readContract({ address: body.account, abi: agentAccountAbi, functionName: "owner" });
+  const receipt = await relay(
+    ctx,
+    "execute",
+    {
+      address: body.account,
+      abi: agentAccountAbi,
+      functionName: "executeBySig",
+      args: [body.target, 0n, body.data, body.deadline, body.sig],
+    },
+    owner,
+  );
+  return { txHash: receipt.transactionHash };
+}
+
+/** Simple fixed-window rate limit in D1 (per key, per minute). */
+export async function rateLimit(ctx: Ctx, key: string, perMinute: number) {
+  const window = Math.floor(now() / 60);
+  const row = await ctx.env.DB.prepare(
+    `INSERT INTO rate_limits (key, window, count) VALUES (?, ?, 1)
+     ON CONFLICT(key, window) DO UPDATE SET count = count + 1 RETURNING count`,
+  )
+    .bind(key, window)
+    .first<{ count: number }>();
+  if ((row?.count ?? 0) > perMinute) throw new RelayError(429, "RateLimited", "Too many requests. Try again in a minute.");
+}

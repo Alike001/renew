@@ -30,3 +30,7 @@ research/
 
 # service hot-wallet keys (testnet only)
 services/.env
+services/.dev.vars
+services/.wrangler/
+services/dist/
+services/.data/
