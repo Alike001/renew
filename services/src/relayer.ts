@@ -68,6 +68,16 @@ export const CreateAccountBody = z.object({
   salt: uint.default(0n),
 });
 
+export const TransferAuthBody = z.object({
+  from: addr,
+  to: addr,
+  value: uint,
+  validAfter: uint,
+  validBefore: uint,
+  nonce: hex,
+  signature: hex,
+});
+
 export const ExecuteBody = z.object({ account: addr, target: addr, data: hex, deadline: uint, sig: hex });
 
 export class RelayError extends Error {
@@ -278,6 +288,42 @@ export async function relayExecute(ctx: Ctx, body: z.infer<typeof ExecuteBody>) 
       args: [body.target, 0n, body.data, body.deadline, body.sig],
     },
     owner,
+  );
+  return { txHash: receipt.transactionHash };
+}
+
+const transferAuthAbi = [
+  {
+    type: "function",
+    name: "transferWithAuthorization",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "from", type: "address" },
+      { name: "to", type: "address" },
+      { name: "value", type: "uint256" },
+      { name: "validAfter", type: "uint256" },
+      { name: "validBefore", type: "uint256" },
+      { name: "nonce", type: "bytes32" },
+      { name: "signature", type: "bytes" },
+    ],
+    outputs: [],
+  },
+] as const;
+
+/** Fund an agent account without gas: the owner signs an EIP-3009 authorization, the relayer submits it. */
+export async function relayFundAgent(ctx: Ctx, body: z.infer<typeof TransferAuthBody>) {
+  const known = await ctx.env.DB.prepare("SELECT owner FROM agent_accounts WHERE account = ?").bind(lower(body.to)).first<{ owner: string }>();
+  if (!known) throw new RelayError(400, "UnknownAccount", "Gasless funding only goes to agent accounts made by Renew.");
+  const receipt = await relay(
+    ctx,
+    "fund-agent",
+    {
+      address: ctx.dep.token,
+      abi: transferAuthAbi,
+      functionName: "transferWithAuthorization",
+      args: [body.from, body.to, body.value, body.validAfter, body.validBefore, body.nonce, body.signature],
+    },
+    body.from,
   );
   return { txHash: receipt.transactionHash };
 }

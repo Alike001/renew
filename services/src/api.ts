@@ -22,6 +22,8 @@ import {
   PermitBody,
   rateLimit,
   relayCharge,
+  relayFundAgent,
+  TransferAuthBody,
   relayCancel,
   relayCreateAccount,
   relayExecute,
@@ -86,6 +88,7 @@ app.get("/health", async (c) => {
     lagBlocks: Number(head) - cursor,
     relayer: { address: relayer, gas: formatEther(rb) },
     billing: { address: billing, gas: formatEther(bb) },
+    tour: !!ctx.env.TOUR_BANK_PRIVATE_KEY,
     claude: !!ctx.env.ANTHROPIC_API_KEY,
     telegram: !!ctx.env.TELEGRAM_BOT_TOKEN,
   });
@@ -642,6 +645,12 @@ app.post("/v1/relay/agent-account", async (c) => {
   const ctx = c.get("ctx");
   await rateLimit(ctx, `relay:${ip(c)}`, 5);
   return c.json(await relayCreateAccount(ctx, CreateAccountBody.parse(await c.req.json())));
+});
+
+app.post("/v1/relay/fund-agent", async (c) => {
+  const ctx = c.get("ctx");
+  await rateLimit(ctx, `relay:${ip(c)}`, 10);
+  return c.json(await relayFundAgent(ctx, TransferAuthBody.parse(await c.req.json())));
 });
 
 app.post("/v1/relay/execute", async (c) => {
