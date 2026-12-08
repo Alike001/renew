@@ -10,7 +10,7 @@ crons = ["* * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "renew"
-database_id = "00000000-0000-0000-0000-000000000000" # set by `wrangler d1 create renew`
+database_id = "07d537b1-4001-40a9-9107-72f90c2a2b67"
 migrations_dir = "migrations"
 
 [vars]
@@ -20,5 +20,5 @@ ALLOWED_ORIGINS = "https://renew.iamalikex.tech,http://localhost:3000"
 CLAUDE_MODEL = "claude-opus-5-5"
 
 # Secrets (set with `wrangler secret put NAME`, never in this file):
-#   RELAYER_PRIVATE_KEY, BILLING_PRIVATE_KEY, SESSION_SECRET
+#   RELAYER_PRIVATE_KEY, BILLING_PRIVATE_KEY, SESSION_SECRET, TOUR_BANK_PRIVATE_KEY
 #   ANTHROPIC_API_KEY (optional), TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_NAME, TELEGRAM_WEBHOOK_SECRET (optional)
