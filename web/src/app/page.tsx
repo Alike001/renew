@@ -1,6 +1,7 @@
 "use client";
 
 import { useConfig } from "@/lib/api";
+import { Compare, HowItWorks } from "@/components/landing/Explain";
 import { Hero } from "@/components/landing/Hero";
 import { Lifecycle } from "@/components/landing/Lifecycle";
 import { BuiltOn, Doors, Faq, FinalCta, Promises } from "@/components/landing/Sections";
@@ -11,8 +12,10 @@ export default function Home() {
   return (
     <main className="landing">
       <Hero />
+      <HowItWorks />
       <Story />
-      <section className="band alt" id="how">
+      <Compare />
+      <section className="band alt" id="real">
         <div className="shell">
           <div className="section-head">
             <h2>One real subscription, start to finish.</h2>

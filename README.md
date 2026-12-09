@@ -55,6 +55,8 @@ This happened to the person who built Renew. Ali, a developer in Lagos, went to 
 
 We considered it. A virtual card needs an issuing partner, a card network and a bank, and any of the three can switch it off, which is what happened in 2022. It would also keep every limit the card rails have. Renew removes the card from the subscription instead: the customer's wallet, the business's wallet, and a contract both can read. The trade-off is that the business has to accept Renew, the way it adds a payment link. That is the market Renew starts with: businesses that already lose paying customers on renewal day, and want them back.
 
+**Others building this.** The model is proven: Stripe launched stablecoin subscriptions from the customer's wallet in October 2025, but only for US businesses, and its docs still call it a private preview ([Papaya comparison, 2026](https://papaya.finance/blog/recurring-crypto-payments-options-compared)). Loop Crypto and BoomFi sell crypto billing to businesses on Ethereum and Solana. None of them runs on QDay, and none of them warns the customer in their own language before a renewal they can't cover, or records failures and recoveries on chain. Renew does all three, for the businesses those tools don't reach.
+
 ## The idea
 
 Renew turns a subscription into a **signed, bounded mandate** that the chain enforces:

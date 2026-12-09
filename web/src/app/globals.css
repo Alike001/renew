@@ -738,3 +738,38 @@ main.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-heigh
 .fit-table td b { display: block; }
 .fit-table td span { color: var(--muted); font-size: 13.5px; }
 @media (max-width: 860px) { .fit { grid-template-columns: 1fr; gap: 20px; } }
+
+/* ---------- how it works (3 steps with small screens) and the comparison ---------- */
+.how { background: var(--card-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.how-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.how-grid li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 8px; }
+.how-n { font: 600 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.how-grid h3 { font-size: 21px; letter-spacing: -0.02em; margin: 0; }
+.how-grid p { margin: 0; color: var(--muted); font-size: 15px; }
+.how-pic { margin-top: auto; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.how-pic > * { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; background: var(--paper); font-size: 13.5px; }
+.hp-row { display: flex; justify-content: space-between; gap: 8px; }
+.hp-row.muted span { color: var(--muted); }
+.hp-row.muted b { color: var(--good); }
+.hp-link { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hp-link .mono { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-btn { font-size: 12px; font-weight: 600; border: 1.5px solid var(--ink); border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
+.how-pic .hp-cta { background: var(--ink); color: var(--paper); text-align: center; font-weight: 600; border-color: var(--ink); }
+.hp-note { display: flex; justify-content: space-between; gap: 8px; border-left: 3px solid !important; }
+.hp-note.good { border-left-color: var(--good) !important; } .hp-note.good .mono, .hp-note.rec .mono { color: var(--good); font-weight: 600; }
+.hp-note.warn { border-left-color: var(--warn) !important; } .hp-note.warn span { color: var(--warn); font-size: 12px; }
+.hp-note.rec { border-left-color: var(--good) !important; background: var(--good-bg); }
+.compare { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 680px; }
+.compare th, .compare td { padding: 13px 14px; border-bottom: 1px dashed var(--line); text-align: center; }
+.compare thead th { font-size: 14px; font-weight: 700; border-bottom: 2px solid var(--ink); vertical-align: bottom; }
+.compare tbody th { text-align: left; font-weight: 500; }
+.compare td.no { color: var(--bad); font-weight: 700; }
+.compare td.yes { color: var(--good); font-weight: 700; }
+.compare .me { background: var(--ink); color: var(--paper) !important; }
+.compare thead th.me { border-radius: 10px 10px 0 0; }
+.compare tbody tr:last-child td.me { border-radius: 0 0 10px 10px; }
+.compare td.me.yes { color: #7fe0a8 !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.vs-stripe { margin-top: 28px; display: flex; gap: 24px; align-items: center; justify-content: space-between; border: 1.5px solid var(--ink); border-radius: 12px; padding: 18px 22px; }
+.vs-stripe p { margin: 0; max-width: 760px; }
+@media (max-width: 860px) { .how-grid { grid-template-columns: 1fr; } .vs-stripe { flex-direction: column; align-items: flex-start; } }
