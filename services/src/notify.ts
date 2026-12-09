@@ -23,7 +23,7 @@ export async function notify(
   if (exists) return false;
 
   const lang = await langOf(ctx, address);
-  const text = await writeNotice(n.kind, lang, n.facts, { apiKey: ctx.env.ANTHROPIC_API_KEY, model: ctx.env.CLAUDE_MODEL });
+  const text = await writeNotice(n.kind, lang, n.facts, { apiKey: ctx.env.ANTHROPIC_API_KEY, model: ctx.env.CLAUDE_MODEL, ai: ctx.env.AI });
   const res = await db
     .prepare(
       `INSERT OR IGNORE INTO notifications
@@ -34,7 +34,7 @@ export async function notify(
     .run();
   if (!res.meta.changes) return false;
 
-  await sendTelegram(ctx, address, `*${escapeMd(text.title)}*\n${escapeMd(text.body)}`, n.txHash);
+  await sendTelegram(ctx, address, `*${escapeMd(text.title)}*\n${escapeMd(text.body)}`, n.txHash, n.kind);
   return true;
 }
 
@@ -42,7 +42,7 @@ function escapeMd(s: string) {
   return s.replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, "\\$1");
 }
 
-export async function sendTelegram(ctx: Ctx, address: string, markdown: string, txHash?: string) {
+export async function sendTelegram(ctx: Ctx, address: string, markdown: string, txHash?: string, kind?: NoticeKind) {
   const token = ctx.env.TELEGRAM_BOT_TOKEN;
   if (!token) return;
   const row = await ctx.env.DB.prepare("SELECT telegram_chat_id FROM profiles WHERE address = ?")
@@ -52,7 +52,8 @@ export async function sendTelegram(ctx: Ctx, address: string, markdown: string, 
   const explorer = ctx.chain.blockExplorers?.default.url;
   const buttons = [];
   if (txHash && explorer) buttons.push({ text: "On-chain proof", url: `${explorer}/tx/${txHash}` });
-  if (ctx.env.APP_URL) buttons.push({ text: "My subscriptions", url: `${ctx.env.APP_URL}/me` });
+  const short = kind === "charge_failed" || kind === "reminder_short";
+  if (ctx.env.APP_URL) buttons.push({ text: short ? "Top up and pay now" : "My cards", url: `${ctx.env.APP_URL}/me` });
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
@@ -61,7 +62,7 @@ export async function sendTelegram(ctx: Ctx, address: string, markdown: string, 
         chat_id: row.telegram_chat_id,
         text: markdown,
         parse_mode: "MarkdownV2",
-        reply_markup: buttons.length ? { inline_keyboard: [buttons] } : undefined,
+        reply_markup: buttons.length ? { inline_keyboard: buttons.map((b) => [b]) } : undefined,
       }),
     });
     if (!r.ok) console.warn("telegram send failed", r.status, await r.text());

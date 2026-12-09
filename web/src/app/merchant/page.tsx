@@ -24,6 +24,9 @@ interface MStats {
   series: { day: string; collected: string }[];
 }
 
+/** The tour bank: runs the live tour and the 30-minute heartbeat plan, so its numbers move. */
+const LIVE_BUSINESS = "0xA25466B5b01C8398760f97047530922B4A1c9284";
+
 export default function MerchantPage() {
   const { address } = useAccount();
   const { data: cfg } = useConfig();
@@ -46,7 +49,7 @@ export default function MerchantPage() {
         </div>
         <div className="row">
           <ConnectButton.Custom>{({ openConnectModal }) => <button className="btn primary lg" onClick={openConnectModal}>Connect as a business</button>}</ConnectButton.Custom>
-          {cfg ? <Link className="btn lg" href={`/merchant?address=${cfg.demo.merchant}`} onClick={() => setViewing(cfg.demo.merchant)}>View the demo business</Link> : null}
+          {cfg ? <Link className="btn lg" href={`/merchant?address=${LIVE_BUSINESS}`} onClick={() => setViewing(LIVE_BUSINESS)}>View the demo business</Link> : null}
         </div>
       </main>
     );

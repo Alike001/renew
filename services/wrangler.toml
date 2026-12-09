@@ -18,7 +18,12 @@ CHAIN_ID = "44005"
 APP_URL = "https://renew.iamalikex.tech"
 ALLOWED_ORIGINS = "https://renew.iamalikex.tech,http://localhost:3000"
 CLAUDE_MODEL = "claude-opus-5-5"
+TELEGRAM_BOT_NAME = "renew_aevum_bot"
+
+# Free notice wording in other languages (Workers AI free tier). Claude is used instead if ANTHROPIC_API_KEY is set.
+[ai]
+binding = "AI"
 
 # Secrets (set with `wrangler secret put NAME`, never in this file):
 #   RELAYER_PRIVATE_KEY, BILLING_PRIVATE_KEY, SESSION_SECRET, TOUR_BANK_PRIVATE_KEY
-#   ANTHROPIC_API_KEY (optional), TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_NAME, TELEGRAM_WEBHOOK_SECRET (optional)
+#   ANTHROPIC_API_KEY (optional), TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET

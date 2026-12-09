@@ -1,0 +1,51 @@
+# How it works
+
+A subscription in Renew is three things: a **mandate** the subscriber signs, a **contract** that enforces it, and a **billing assistant** that does the work on time.
+
+## 1. The mandate
+
+The subscriber signs an EIP-712 `Subscribe` message. It names the plan, the price, the period, the grace window, the number of periods, a nonce and a deadline. Renew checks that it matches the plan exactly, so what you read in your wallet is what the contract enforces.
+
+## 2. The permit
+
+A tUSD8 `permit` lets Renew collect at most **price × periods**. Not an unlimited approval. tUSD8 is FiatToken v2.2, so the same permit works for smart accounts through ERC-1271 (`permit(bytes)`).
+
+Both are signatures. Renew's relayer submits `subscribe()` and pays the gas, and the first period is charged in the same transaction.
+
+## 3. Periods come from the clock
+
+Period *k* starts at `startAt + k × period`. It can be charged:
+
+- only once,
+- only from its start, and
+- only inside its grace window.
+
+A period that isn't paid within its window is skipped for good. Renew never back-charges, so no debt piles up while you're away.
+
+## 4. The billing assistant
+
+A Cloudflare cron runs every minute. Each run it:
+
+1. **charges** every period that is due, in one `chargeMany` batch;
+2. **retries** failed periods during the grace window, every quarter of the window (at least 30 s, at most 6 h);
+3. **reminds** subscribers before a renewal their wallet can't cover, a third of a period ahead (at most 3 days);
+4. **marks lapses** when a grace window closes, and
+5. **sends webhooks** to businesses.
+
+Anyone can call `charge()`. The assistant is a convenience, not something you have to trust: if it stops, the subscriptions don't change, and anyone can keep them running.
+
+## 5. Failures are on chain
+
+A due period that can't be paid emits `ChargeFailed(reason)` instead of reverting the whole batch. That's how the dashboard can show "past due", and later "recovered", with a transaction for each.
+
+A charge the contract won't allow at all, for example after a cancel, reverts with `ChargeNotPossible(reason)`. The Aevum explorer decodes it.
+
+## States a subscription can be in
+
+| Status | Means | Access |
+| --- | --- | --- |
+| `Active` | Paid up for the current period | On |
+| `PastDue` | This period failed, retries continue in the grace window | Still on |
+| `Lapsed` | The grace window passed; that period was skipped | Off until the next period is paid |
+| `Cancelled` | Closed by the subscriber or the business | Off, for good |
+| `Ended` | All agreed periods were paid | Off |

@@ -1,0 +1,58 @@
+# Webhooks
+
+Set a URL on the business dashboard and Renew POSTs every event for your plans.
+
+## Events
+
+| Event | When |
+| --- | --- |
+| `subscription.created` | Someone subscribed (first period paid) |
+| `charge.succeeded` | A period was paid |
+| `charge.failed` | A due period couldn't be paid; retries continue |
+| `charge.recovered` | A failed period was paid after a retry |
+| `subscription.lapsed` | A grace window closed unpaid |
+| `subscription.cancelled` | The subscriber or the business closed it |
+| `subscription.ended` | All agreed periods were paid |
+
+## Payload
+
+```json
+{
+  "id": "evt_charged_…",
+  "type": "charge.succeeded",
+  "created": 1765300000,
+  "chainId": 44005,
+  "data": {
+    "subscription": {
+      "subscriptionId": 7, "planId": 4, "subscriber": "0x…",
+      "price": "100000", "period": 180, "grace": 120,
+      "maxPeriods": 12, "startAt": 1765290000
+    },
+    "periodIndex": 3,
+    "amount": "100000",
+    "fee": "500",
+    "chain": { "txHash": "0x…", "block": 5229183, "timestamp": 1765300000 }
+  }
+}
+```
+
+Amounts are in tUSD8 base units (6 decimals): `100000` is 0.10 tUSD8.
+
+## Verify the signature
+
+Each request carries `Renew-Signature: t=<unix>,v1=<hex>`. `v1` is HMAC-SHA256 of `t + "." + body` with your webhook secret. Reject anything older than 5 minutes, and use `id` to ignore duplicates.
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(body: string, header: string, secret: string) {
+  const parts = Object.fromEntries(header.split(",").map((p) => p.split("=")));
+  if (Math.abs(Date.now() / 1000 - Number(parts.t)) > 300) return false;
+  const want = createHmac("sha256", secret).update(`${parts.t}.${body}`).digest("hex");
+  return timingSafeEqual(Buffer.from(want), Buffer.from(parts.v1 ?? ""));
+}
+```
+
+## Retries
+
+Failed deliveries retry after 30 s, 2 min, 10 min, 1 h, 6 h and 24 h. You can retry any delivery by hand from the dashboard.

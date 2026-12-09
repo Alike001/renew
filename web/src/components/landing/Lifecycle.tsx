@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { CellState } from "@/lib/api";
 import { short, txUrl } from "@/lib/format";
 import { ArrowIcon, ExternalIcon } from "@/components/Icons";
-import { RenewCard, type StampTone } from "@/components/RenewCard";
+import type { StampTone } from "@/components/RenewCard";
 import { TX } from "./data";
 
 interface Step {
@@ -124,22 +124,26 @@ export function Lifecycle() {
       </div>
       <div className="stage" role="tabpanel" aria-live="polite">
         <div className="row between">
-          <span className="eyebrow">Step {i + 1} of 6 · subscription #4</span>
+          <span className="small muted">Step {i + 1} of 6</span>
           <span className="tiny muted">real, on Aevum testnet</span>
         </div>
-        <RenewCard
-          key={i}
-          issuer="Renew live tour"
-          number="Sub #4"
-          title="Tour plan"
-          amount="0.05"
-          every="every minute · up to 5"
-          pips={s.pips}
-          stamp={s.stamp}
-          closed={s.closed}
-          footLeft={s.foot}
-          footRight={short(s.tx)}
-        />
+        <div className="receipt wide" key={`r-${i}`}>
+          <div className="rc-h">Standing order · subscription #4</div>
+          <div className="rc-s">Tour plan · 0.05 tUSD8 every minute · at most 5 times</div>
+          <hr />
+          {STEPS.slice(0, i + 1).map((st, n) => (
+            <a key={st.title} className={`rc-l link${n === i ? " new" : ""}${st.bad ? " bad" : ""}`} href={txUrl(st.tx) ?? "#"} target="_blank" rel="noreferrer">
+              <span>{String(n + 1).padStart(2, "0")} {st.title}</span>
+              <span className="rc-ev">{st.event}</span>
+            </a>
+          ))}
+          {STEPS.slice(i + 1).map((st, n) => (
+            <div key={st.title} className="rc-l ghost"><span>{String(i + n + 2).padStart(2, "0")} ·····</span><span /></div>
+          ))}
+          <hr />
+          <div className="rc-l"><span>{s.foot}</span><span>{short(s.tx)}</span></div>
+          {s.stamp ? <span key={`st-${i}`} className={`ink-stamp ${s.stamp.tone} stamp-in`}>{s.stamp.text}{s.stamp.sub ? <small>{s.stamp.sub}</small> : null}</span> : null}
+        </div>
         <p className="say fade-up" key={`say-${i}`}>{s.say}</p>
         {s.notice ? (
           <div className="notice-bubble fade-up" key={`n-${i}`}><b>{s.notice.from}</b>{s.notice.text}</div>

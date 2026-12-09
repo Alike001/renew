@@ -1,0 +1,39 @@
+# Recurring payments in stablecoins, in an afternoon
+
+Renew lets a business charge a subscriber in **tUSD8** every period, without a card. The subscriber signs once. A small contract on **QDay Aevum** holds both sides to what was signed, and Renew's backend does the billing, the retries and the reminders.
+
+<Callout title="Everything here runs on Aevum testnet">
+Chain 44005, test tokens only. Nothing costs real money.
+</Callout>
+
+## Try it before you read
+
+- **[The live tour](/try)** runs a whole subscription in 3 minutes with a throwaway wallet: subscribe, renew, run short, recover, cancel, and watch a charge get refused.
+- **[Quill](/demo/writer)** is a small demo app that sells a plan through Renew.
+- **[Proof](/proof)** lists every real transaction.
+
+## Quickstart for a business (5 minutes)
+
+<Steps>
+
+1. **Get test tokens.** You need a little tQDAY for one transaction (creating a plan) and nothing else. The [QDay Discord faucet](https://discord.gg/bYPhjmrSfK) gives tQDAY and tUSD8. The [web faucet](https://faucet.qday.info) only pays wallets that hold funds on Ethereum mainnet.
+2. **Create a plan.** Open [For business](/merchant), connect, and set a price, how often, and your business name. One transaction.
+3. **Send people to it.** Share the checkout link `/pay/<planId>`, or paste the button below on your site.
+4. **Get told when money arrives.** Sign in on the dashboard, set a webhook URL, and unlock your product on `charge.succeeded`.
+
+</Steps>
+
+<LivePlanSnippet />
+
+## For a subscriber
+
+You don't need tQDAY at all: subscribing, cancelling and revoking are signatures, and Renew pays the gas. A wallet with no tUSD8 gets **0.20 tUSD8 once** at checkout, so you can try a real subscription straight away.
+
+## What to read next
+
+| If you want to… | Read |
+| --- | --- |
+| Understand the contract and the billing loop | [How it works](/docs/how-it-works) |
+| Add Renew to your product | [Take payments](/docs/payments), [Webhooks](/docs/webhooks) |
+| Let an AI agent subscribe within limits | [Agents and MCP](/docs/agents) |
+| Know what can and can't go wrong | [Security model](/docs/security) |

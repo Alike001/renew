@@ -19,6 +19,8 @@ export const ADDR = {
   token: "0x456569838f1d43009A91ebA4263147Afd7233483",
   merchant: "0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236",
   agent: "0xAB8Aa16aC17d3F669ee82c5292a3b7E9FB5Dcc4E",
+  /** Runs the live tour and the 30-minute Quill Lite heartbeat, so its dashboard is always moving. */
+  liveBusiness: "0xA25466B5b01C8398760f97047530922B4A1c9284",
 } as const;
 
 /** Why a naira card fails on renewal day, each from a 2026 source. */

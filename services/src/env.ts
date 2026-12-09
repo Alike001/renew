@@ -36,7 +36,9 @@ export interface Env {
   BILLING_PRIVATE_KEY: string;
   /** Signs merchant dashboard sessions. */
   SESSION_SECRET?: string;
-  /** Optional: Claude writes notice wording (never amounts or timing). */
+  /** Workers AI binding (free tier): rewrites notice wording in other languages. */
+  AI?: Ai;
+  /** Optional: Claude writes notice wording instead (never amounts or timing). */
   ANTHROPIC_API_KEY?: string;
   CLAUDE_MODEL?: string;
   /** Optional: Telegram reminders. */

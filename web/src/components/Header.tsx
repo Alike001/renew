@@ -17,9 +17,8 @@ const links = [
 
 export function Header() {
   const pathname = usePathname();
-  const onNight = pathname === "/";
   return (
-    <header className={`topbar${onNight ? " on-night" : ""}`}>
+    <header className="topbar">
       <div className="shell">
         <Link href="/" className="brand" aria-label="Renew home">
           <Logo size={28} />
@@ -27,7 +26,7 @@ export function Header() {
         </Link>
         <nav className="nav" aria-label="Main">
           {links.map((l) => (
-            <Link key={l.href} href={l.href} className={l.cls} aria-current={pathname.startsWith(l.href) ? "page" : undefined}>
+            <Link key={l.href} href={l.href} className={l.cls} aria-current={pathname === l.href || pathname.startsWith(`${l.href}/`) ? "page" : undefined}>
               {l.label}
             </Link>
           ))}

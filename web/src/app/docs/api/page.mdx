@@ -1,0 +1,35 @@
+# REST API
+
+Base URL: `https://renew.iamalikex.tech/api`. Everything here can also be read straight from the chain; the API indexes it so you don't have to.
+
+## Read
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| GET | `/v1/config` | Chain, contract addresses, demo plans, languages |
+| GET | `/v1/plans?merchant=` | Plans, newest first |
+| GET | `/v1/plans/:id` | One plan |
+| GET | `/v1/subscriptions?subscriber=` or `merchant=` or `plan=` | Subscriptions with live status |
+| GET | `/v1/subscriptions/:id` | One subscription, its period timeline and every on-chain event |
+| GET | `/v1/access?subscriber=&plan=` | Is this wallet paid up? |
+| GET | `/v1/merchants/:address/stats` | MRR, subscribers, collected, recovered, 14-day series |
+| GET | `/v1/activity?merchant=` or `subscriber=` | Event feed |
+| GET | `/v1/stats` | Totals across Renew |
+
+## Gasless actions
+
+You send signatures; Renew's relayer submits the transaction and pays the gas. Each returns the transaction hash.
+
+| Method | Path | Does |
+| --- | --- | --- |
+| POST | `/v1/relay/subscribe` | Mandate + permit in, subscription out |
+| POST | `/v1/relay/cancel` | Cancel by signature |
+| POST | `/v1/relay/permit` | Change or revoke (zero) the tUSD8 approval |
+| POST | `/v1/relay/charge` | Pay a due period now |
+| POST | `/v1/relay/agent-account` | Create an agent account |
+| POST | `/v1/relay/fund-agent` | Fund it with an EIP-3009 authorisation |
+| POST | `/v1/relay/execute` | Owner actions on an agent account |
+
+## Business endpoints
+
+Sign in on the dashboard (a signed message, ERC-1271 aware) or use an `rk_live_` API key as a bearer token, then manage your webhook URL, API key and deliveries.

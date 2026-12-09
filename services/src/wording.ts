@@ -138,50 +138,86 @@ Rules:
 - Do not add facts, promises, links, amounts or dates that are not in the input.
 - Title: at most 8 words. Body: at most 2 short sentences.`;
 
+/** Free model on Cloudflare Workers AI (10,000 neurons a day at no cost; a notice uses about 100). */
+export const FREE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+type Written = { title: string; body: string; writtenBy: "template" | "claude" | "llama" };
+
+/** Shared guard: an AI rewrite is used only if it is short and keeps every protected fact. */
+function accept(out: { title?: unknown; body?: unknown } | null | undefined, facts: Facts): { title: string; body: string } | null {
+  if (!out || typeof out.title !== "string" || typeof out.body !== "string") return null;
+  const title = out.title.trim();
+  const body = out.body.trim();
+  if (!title || !body || title.length > 80 || body.length > 400 || !keepsFacts(`${title} ${body}`, facts)) return null;
+  return { title, body };
+}
+
+function userPrompt(kind: NoticeKind, lang: Lang, facts: Facts, draft: { title: string; body: string }) {
+  return JSON.stringify({ kind, language: LANG_NAMES[lang], draft, facts, protected: protectedFacts(facts) });
+}
+
 /**
- * Claude rewrite with a hard fallback: if there is no API key, the call fails, the output is not
- * valid, or any protected fact is missing, the template is used.
+ * AI rewrite with a hard fallback. Claude is used when an API key is set; otherwise the free
+ * Workers AI model. If the call fails, the output is not valid, or any protected fact is missing,
+ * the template is used. Amounts and dates always come from the chain, never from the model.
  */
 export async function writeNotice(
   kind: NoticeKind,
   lang: Lang,
   facts: Facts,
-  opts: { apiKey?: string; model?: string },
-): Promise<{ title: string; body: string; writtenBy: "template" | "claude" }> {
+  opts: { apiKey?: string; model?: string; ai?: Ai },
+): Promise<Written> {
   const draft = templateNotice(kind, lang, facts);
-  if (!opts.apiKey) return { ...draft, writtenBy: "template" };
-  try {
-    const client = new Anthropic({ apiKey: opts.apiKey, maxRetries: 1, timeout: 20_000 });
-    const response = await client.messages.parse({
-      model: opts.model ?? "claude-opus-5-5",
-      max_tokens: 1024,
-      output_config: { effort: "low", format: zodOutputFormat(NoticeSchema) },
-      system: SYSTEM,
-      messages: [
-        {
-          role: "user",
-          content: JSON.stringify({
-            kind,
-            language: LANG_NAMES[lang],
-            draft,
-            facts,
-            protected: protectedFacts(facts),
-          }),
-        },
-      ],
-    });
-    const out = response.parsed_output;
-    if (response.stop_reason !== "end_turn" || !out) return { ...draft, writtenBy: "template" };
-    const title = out.title.trim();
-    const body = out.body.trim();
-    if (!title || !body || body.length > 400 || !keepsFacts(`${title} ${body}`, facts)) {
-      return { ...draft, writtenBy: "template" };
+  // English templates are already final; the model is only worth calling for other languages.
+  if (lang === "en") return { ...draft, writtenBy: "template" };
+  if (opts.apiKey) {
+    try {
+      const client = new Anthropic({ apiKey: opts.apiKey, maxRetries: 1, timeout: 20_000 });
+      const response = await client.messages.parse({
+        model: opts.model ?? "claude-opus-5-5",
+        max_tokens: 1024,
+        output_config: { effort: "low", format: zodOutputFormat(NoticeSchema) },
+        system: SYSTEM,
+        messages: [{ role: "user", content: userPrompt(kind, lang, facts, draft) }],
+      });
+      const ok = response.stop_reason === "end_turn" ? accept(response.parsed_output, facts) : null;
+      if (ok) return { ...ok, writtenBy: "claude" };
+    } catch (e) {
+      if (e instanceof Anthropic.APIError) console.warn(`claude notice failed: ${e.status} ${e.message}`);
+      else console.warn("claude notice failed", e);
     }
-    return { title, body, writtenBy: "claude" };
-  } catch (e) {
-    if (e instanceof Anthropic.APIError) console.warn(`claude notice failed: ${e.status} ${e.message}`);
-    else console.warn("claude notice failed", e);
     return { ...draft, writtenBy: "template" };
+  }
+  if (opts.ai) {
+    try {
+      const res = (await opts.ai.run(FREE_MODEL as Parameters<Ai["run"]>[0], {
+        messages: [
+          { role: "system", content: `${SYSTEM}\nReply with JSON only: {"title": string, "body": string}.` },
+          { role: "user", content: userPrompt(kind, lang, facts, draft) },
+        ],
+        max_tokens: 300,
+        temperature: 0.3,
+        response_format: {
+          type: "json_schema",
+          json_schema: { type: "object", properties: { title: { type: "string" }, body: { type: "string" } }, required: ["title", "body"] },
+        },
+      } as never)) as { response?: unknown };
+      const raw = res?.response;
+      const parsed = typeof raw === "string" ? safeJson(raw) : (raw as { title?: unknown; body?: unknown } | undefined);
+      const ok = accept(parsed, facts);
+      if (ok) return { ...ok, writtenBy: "llama" };
+    } catch (e) {
+      console.warn("workers ai notice failed", e);
+    }
+  }
+  return { ...draft, writtenBy: "template" };
+}
+
+function safeJson(s: string): { title?: unknown; body?: unknown } | null {
+  try {
+    return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1));
+  } catch {
+    return null;
   }
 }
 

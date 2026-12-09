@@ -1,0 +1,51 @@
+# Agents and MCP
+
+An AI agent that pays for tools needs a budget it can't break, even if it's confused or someone injects a prompt. Renew gives it one.
+
+## Agent accounts
+
+An **AgentAccount** is an ERC-1271 wallet made by the Renew factory with CREATE2, so its address is known before it exists. Its owner sets a policy:
+
+| Rule | Example |
+| --- | --- |
+| Approved businesses | only the data API you chose |
+| Highest price per period | 0.10 tUSD8 |
+| Shortest period | 5 minutes |
+| Most periods per subscription | 12 |
+| Most subscriptions | 3 |
+| Largest approval | 1.20 tUSD8 |
+| Expiry | 30 days |
+
+The agent signs subscriptions and permits with its own key, wrapped as `abi.encode(kind, payload, signature)`. The account decodes the payload and checks it against the policy before it says yes. `checkAgentSignature` returns the reason for any refusal, such as *price above limit*.
+
+The owner can revoke the agent at any time, and the owner's own wallet is never exposed.
+
+## In Claude, or any MCP app
+
+The Renew MCP server (`mcp/` in the repo) has five tools:
+
+| Tool | Does |
+| --- | --- |
+| `renew_list_plans` | Plans you can subscribe to |
+| `renew_account` | The agent account, its balance and its rules |
+| `renew_subscribe` | Subscribe, inside the rules |
+| `renew_my_subscriptions` | What the agent pays for, and what's next |
+| `renew_cancel` | Cancel one |
+
+```json
+{
+  "mcpServers": {
+    "renew": {
+      "command": "node",
+      "args": ["/path/to/renew/mcp/dist/index.js"],
+      "env": {
+        "RENEW_API": "https://renew.iamalikex.tech/api",
+        "RENEW_ACCOUNT": "0x…",
+        "RENEW_AGENT_KEY": "0x…"
+      }
+    }
+  }
+}
+```
+
+[Give an agent a budget →](/agents)

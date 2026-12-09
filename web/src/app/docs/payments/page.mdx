@@ -1,0 +1,38 @@
+# Take payments
+
+Three ways in, from simplest.
+
+## Checkout link
+
+Send people to `/pay/<planId>`. It's a hosted page with the consent card, balance checks, the starter balance for empty wallets, wallet connect and a receipt.
+
+Add `?return=` to bring people back when they're done. It accepts a path on this site (`/thanks`) or an `https://` URL.
+
+```
+https://renew.iamalikex.tech/pay/4?return=https://yourapp.com/welcome
+```
+
+## Button
+
+One script tag opens the checkout for your plan.
+
+<LivePlanSnippet />
+
+## Access check
+
+Ask whether a wallet is paid up, and gate features with one call.
+
+```ts
+const r = await fetch(
+  "https://renew.iamalikex.tech/api/v1/access?plan=4&subscriber=" + wallet,
+).then((r) => r.json());
+// { access: true, status: "Active", subscriptionId: 7, paidUntil: 1765300000 }
+```
+
+<Callout tone="good" title="Late top-ups don't cut people off">
+`access` stays `true` while a renewal is being retried inside its grace window (status `PastDue`).
+</Callout>
+
+## A runnable example
+
+`examples/` in the repo has a script that subscribes with a test wallet (`pnpm subscribe`) and a webhook server that verifies signatures and ignores duplicates (`pnpm webhook-server`).

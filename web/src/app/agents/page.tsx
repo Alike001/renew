@@ -76,7 +76,7 @@ export default function AgentsPage() {
         <aside className="stack">
           <div className="card stack">
             <div className="row"><BotIcon /><h3>Use it from Claude or any MCP client</h3></div>
-            <p className="small muted">The Renew MCP server gives an agent four tools: <code>renew_list_plans</code>, <code>renew_subscribe</code>, <code>renew_my_subscriptions</code> and <code>renew_cancel</code>. It signs with the agent key, and the account enforces your policy.</p>
+            <p className="small muted">The Renew MCP server gives an agent five tools: <code>renew_list_plans</code>, <code>renew_account</code>, <code>renew_subscribe</code>, <code>renew_my_subscriptions</code> and <code>renew_cancel</code>. It signs with the agent key, and the account enforces your policy.</p>
             <Code>{`{
   "mcpServers": {
     "renew": {

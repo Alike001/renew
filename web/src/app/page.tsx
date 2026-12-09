@@ -3,22 +3,20 @@
 import { useConfig } from "@/lib/api";
 import { Hero } from "@/components/landing/Hero";
 import { Lifecycle } from "@/components/landing/Lifecycle";
-import { BuiltOn, Doors, Faq, FinalCta, Problem, Promises } from "@/components/landing/Sections";
+import { BuiltOn, Doors, Faq, FinalCta, Promises } from "@/components/landing/Sections";
+import { Story } from "@/components/landing/Story";
 
 export default function Home() {
   const { data: cfg } = useConfig();
   return (
     <main className="landing">
       <Hero />
-      <Problem />
-      <section className="band" id="how" style={{ background: "var(--card-2)" }}>
+      <Story />
+      <section className="band alt" id="how">
         <div className="shell">
           <div className="section-head">
-            <div className="stack">
-              <span className="eyebrow">How it works</span>
-              <h2>One subscription, start to finish. On Aevum, for real.</h2>
-            </div>
-            <p>Six steps from the live tour, subscription #4. Each one is a transaction you can open, including the charge the contract refused.</p>
+            <h2>One real subscription, start to finish.</h2>
+            <p>Six steps of subscription #4 on Aevum. Each line on the receipt is a transaction you can open, including the charge the contract refused.</p>
           </div>
           <Lifecycle />
         </div>

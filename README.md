@@ -39,14 +39,14 @@ Built for **Aevum Builder Challenge #1** (QDay × DoraHacks) · track **Decentra
 
 ## The problem
 
-A student in Lagos pays for ChatGPT Plus with a naira debit card. On renewal day it's declined. Not because they can't pay, but because of the card:
+This happened to the person who built Renew. Ali, a developer in Lagos, went to pay for a dollar subscription with his naira debit card: declined. A second bank's card: declined. A third: declined. There was money on all of them. It wasn't the money, it was the card rails:
 
 - **Most Nigerian banks cap foreign card spending at $20–$50 a month**, and some at zero ([apoints.us, 2026](https://apoints.us/blog/virtual-dollar-card-nigeria-subscriptions-netflix-spotify-chatgpt); [evertry.co, 2026](https://evertry.co/blog/how-to-pay-for-spotify-premium-in-nigeria)).
 - International payments are **off by default**, and **Verve cards can't reach foreign merchants** at all ([daya.co, 2026](https://daya.co/blog/how-to-pay-for-netflix-from-nigeria)).
 - **$1 pre-authorisation checks fail, and some merchants block Nigerian card BINs** ([apoints.us](https://apoints.us/blog/virtual-dollar-card-nigeria-subscriptions-netflix-spotify-chatgpt)).
 - When the balance is short on the day, the renewal fails and the subscription stops, with no warning beforehand ([lint.finance, 2026](https://www.lint.finance/blog/7066-how-to-pay-for-netflix-in-nigeria)).
 
-"ChatGPT Plus is the single most common reason Nigerians get a virtual card in 2026", and those virtual cards get blocked too. Meanwhile, many of the same people already hold dollars as stablecoins. But on-chain there is **no card on file**. You either pay by hand every month, or sign an unlimited approval and trust the business.
+"ChatGPT Plus is the single most common reason Nigerians get a virtual card in 2026", and those virtual cards get blocked too. Meanwhile, many of the same people already hold dollars as stablecoins: they buy USDT or USDC with naira by bank transfer on a local exchange (Quidax and Busha hold provisional SEC licences) and keep them in their own wallet. But on-chain there is **no card on file**. You either pay by hand every month, or sign an unlimited approval and trust the business.
 
 <p align="center"><img src=".github/assets/problem.webp" width="900" alt="Renew's problem section: five reasons a naira card fails on renewal day, each with a 2026 source, next to what Renew does instead" /></p>
 
@@ -129,7 +129,8 @@ More detail: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [API.md](docs/API.md) ·
 - Every subscription as a Renew card: business, price, period, how many periods, and live pips for paid, recovered, due, failing and skipped periods ([`RenewCard.tsx`](web/src/components/RenewCard.tsx), [`SubCard.tsx`](web/src/components/SubCard.tsx)).
 - Gasless subscribe, cancel, pay now and revoke-all; the permit only covers the commitment ([`actions.ts`](web/src/lib/actions.ts), [`relayer.ts`](services/src/relayer.ts)).
 - A money calendar for the next 30 days, with a warning when the balance won't cover a renewal ([`me/page.tsx`](web/src/app/me/page.tsx)).
-- Notices before and after each renewal, in English, Nigerian Pidgin, Yoruba, Hausa and French ([`wording.ts`](services/src/wording.ts)), with an optional Claude rewrite behind a facts check.
+- Notices before and after each renewal, in English, Nigerian Pidgin, Yoruba, Hausa and French ([`wording.ts`](services/src/wording.ts)). Other languages are rewritten by a free model on Cloudflare Workers AI (Llama 3.3 70B), behind a check that every amount and date survives exactly; otherwise the template is sent. Claude is used instead if an API key is set.
+- A Telegram bot, [@renew_aevum_bot](https://t.me/renew_aevum_bot): link it from My cards with one signature, get every notice with its transaction and a **Top up and pay now** button, and send `/cards` to see what renews when ([`api.ts`](services/src/api.ts), [`notify.ts`](services/src/notify.ts)).
 - Starter balance: a wallet with no tUSD8 gets enough for a first payment and a renewal, once ([`starter.ts`](services/src/starter.ts)).
 - A wallet-free tour that runs a whole subscription life with real transactions ([`tour.ts`](services/src/tour.ts), [`try/page.tsx`](web/src/app/try/page.tsx)).
 </details>
@@ -253,8 +254,9 @@ pnpm --filter web dev
 | `services` | `CHAIN_ID`, `RPC_URL`, `APP_URL`, `ALLOWED_ORIGINS` | Network and app settings |
 | `services` (secret) | `RELAYER_PRIVATE_KEY`, `BILLING_PRIVATE_KEY`, `TOUR_BANK_PRIVATE_KEY` | Testnet hot wallets: gasless relay, billing, the tour and starter balances |
 | `services` (secret) | `SESSION_SECRET` | Signs business sessions |
-| `services` (optional) | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | Claude rewrites notices (templates otherwise) |
-| `services` (optional) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME`, `TELEGRAM_WEBHOOK_SECRET` | Telegram reminders |
+| `services` (binding) | `AI` (Workers AI, free tier) | Rewrites notices in other languages; templates if absent |
+| `services` (optional) | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | Use Claude for the rewrite instead |
+| `services` | `TELEGRAM_BOT_NAME` (var); `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (secrets) | Telegram reminders. After deploying, `POST /telegram/setup` with header `x-renew-setup: <webhook secret>` registers the webhook and commands; the token never leaves the Worker |
 | `mcp` | `RENEW_AGENT_KEY`, `RENEW_ACCOUNT`, `RENEW_API`, `RENEW_RPC` | The agent's key and account |
 
 ### Deploy
@@ -266,10 +268,11 @@ pnpm --filter web dev
 ## Honest limits
 
 - **Testnet only**, with tUSD8 test tokens. The contracts are **not audited**.
-- People need stablecoins first. There's no on-ramp from naira yet; bridges and on-ramps are first on the [roadmap](docs/ROADMAP.md).
+- People need stablecoins first. Today that means buying USDT or USDC with naira on a local exchange and sending them to a wallet; Renew has no built-in on-ramp yet (first on the [roadmap](docs/ROADMAP.md)). On testnet, the starter balance removes this step.
+- A business has to accept Renew, the way a shop has to accept a card. ChatGPT or Netflix can't be paid with Renew today; Renew is for the businesses that want those customers back.
 - The relayer, billing and tour wallets are server hot wallets on testnet. They can't take money outside a signed mandate, and anyone can call `charge()` or cancel directly, but the gasless path depends on them staying up.
 - The starter balance and the tour are funded from a small tUSD8 bank (testnet faucets are limited), with per-wallet, per-IP and daily caps.
-- In production, notices use the five-language templates. The Claude rewrite and Telegram delivery are built but switched off, because no API key or bot token is configured, and they have no automated tests yet.
+- The AI rewrite and the Telegram bot are live in production but have no automated tests yet; they were checked by hand (the heartbeat subscriber receives Pidgin notices written by Workers AI).
 - Agent accounts use a plain ECDSA agent key with an on-chain policy, not ERC-4337 session keys: Aevum's bundler and Kernel factory weren't reliable enough during the challenge. The ERC-8004 identity registry isn't open for this challenge, so agents have no on-chain identity yet.
 - The dashboard reads an indexer that trails the chain by a few blocks. The chain is the source of truth, and every number links to it.
 - No outside users yet: we ran everything so far ourselves.

@@ -6,46 +6,9 @@ import { addrUrl, short, txUrl } from "@/lib/format";
 import { repoUrl } from "@/lib/env";
 import { ArrowIcon, CheckIcon } from "@/components/Icons";
 import { RenewCard } from "@/components/RenewCard";
-import { ADDR, DECLINES, TX } from "./data";
+import { ADDR, TX } from "./data";
 
 const Tick = () => <CheckIcon />;
-
-export function Problem() {
-  return (
-    <section className="band" id="problem">
-      <div className="shell">
-        <div className="section-head">
-          <div className="stack">
-            <span className="eyebrow">The problem</span>
-            <h2>The naira card fails on renewal day. Not because you can&apos;t pay.</h2>
-          </div>
-          <p>
-            Most Nigerian banks cap foreign card spending at $20 to $50 a month, and some at nothing. ChatGPT Plus is the most common reason Nigerians get a virtual dollar card,
-            and those get blocked too. Many people already hold dollars as stablecoins. But on chain there&apos;s no card on file: you pay by hand every month, or sign an
-            unlimited approval and hope.
-          </p>
-        </div>
-        <div className="ledger" role="table" aria-label="Why a naira card fails, and what Renew does instead">
-          <div className="lrow lhead" role="row"><div role="columnheader">On a naira card</div><div /><div role="columnheader">On Renew</div></div>
-          {DECLINES.map((d) => (
-            <div className="lrow" role="row" key={d.short}>
-              <div className="cell-l" role="cell">
-                <b>{d.short}</b>
-                <small>{d.problem}.</small>
-                <cite><a href={d.source.href} target="_blank" rel="noreferrer">{d.source.label}</a></cite>
-              </div>
-              <div className="arrow" aria-hidden="true"><ArrowIcon /></div>
-              <div className="cell-r" role="cell">
-                <b>{d.fix}</b>
-                <small>{d.fixDetail}</small>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 type Door = "you" | "business" | "agents";
 
@@ -56,7 +19,6 @@ export function Doors() {
       <div className="shell">
         <div className="section-head">
           <div className="stack">
-            <span className="eyebrow">Who it&apos;s for</span>
             <h2>One mandate. Three people who need it.</h2>
           </div>
           <p>Subscribers get a card they control. Businesses get revenue that renews and recovers. AI agents get a budget they can&apos;t break.</p>
@@ -123,7 +85,7 @@ function BusinessDoor() {
         </ul>
         <div className="row">
           <Link className="btn primary" href="/merchant">Open the business dashboard <ArrowIcon /></Link>
-          <Link className="btn" href={`/merchant?address=${ADDR.merchant}`}>See the demo business</Link>
+          <Link className="btn" href={`/merchant?address=${ADDR.liveBusiness}`}>See a live business dashboard</Link>
         </div>
       </div>
       <div className="mock">
@@ -188,14 +150,13 @@ const PROMISES = [
 
 export function Promises() {
   return (
-    <section className="night band" id="promises">
+    <section className="band alt" id="promises">
       <div className="shell">
         <div className="section-head">
           <div className="stack">
-            <span className="eyebrow">What the contract promises</span>
-            <h2>Not a policy page. Rules the chain enforces.</h2>
+            <h2>Six rules the chain enforces. Each one has a test that tries to break it.</h2>
           </div>
-          <p>Renew can&apos;t break these, a business can&apos;t, and neither can our own servers. Each promise has a test that tries to break it.</p>
+          <p>Renew can&apos;t break these, a business can&apos;t, and neither can our own servers.</p>
         </div>
         <div className="promises">
           {PROMISES.map((x, n) => (
@@ -210,8 +171,8 @@ export function Promises() {
           ))}
         </div>
         <div className="row" style={{ marginTop: 24 }}>
-          <a className="btn night-ghost" href={addrUrl(ADDR.renew) ?? "#"} target="_blank" rel="noreferrer">Read the verified contract</a>
-          <Link className="btn night-ghost" href="/proof">See every transaction</Link>
+          <a className="btn" href={addrUrl(ADDR.renew) ?? "#"} target="_blank" rel="noreferrer">Read the verified contract</a>
+          <Link className="btn" href="/proof">See every transaction</Link>
         </div>
       </div>
     </section>
@@ -235,7 +196,6 @@ export function BuiltOn() {
       <div className="shell">
         <div className="section-head">
           <div className="stack">
-            <span className="eyebrow">Built on QDay Aevum</span>
             <h2>Every piece does a real job.</h2>
           </div>
           <p>Renew uses what tUSD8 and Aevum already offer, so the only new trust is a small contract you can read.</p>
@@ -255,6 +215,8 @@ export function BuiltOn() {
 }
 
 const FAQ = [
+  ["Where do I get stablecoins?", "In Nigeria, people buy USDT or USDC with naira by bank transfer on a local exchange (two, Quidax and Busha, hold provisional SEC licences), then send them to their own wallet. To try Renew you need none of that: it runs on Aevum testnet, and a new wallet gets 0.20 tUSD8 free to start."],
+  ["Can I pay ChatGPT or Netflix with Renew today?", "Not directly: a business has to accept Renew, the way a shop has to accept a card. That's why half of Renew is for businesses: a pay link, a two-line button, webhooks and a dashboard. The first to switch will be the ones losing customers like Ali every renewal day."],
   ["Is this real money?", "Not yet. Renew runs on QDay Aevum testnet with tUSD8 test tokens, so you can try everything for free. Mainnet follows when Aevum launches it."],
   ["Can a business take more than I agreed?", "No. The price, the period and the number of periods are in your signature, and the contract checks every charge against them. A business can pause a plan or end your subscription, never raise the price."],
   ["What happens if my balance is short?", "You get a warning before the renewal. If it still fails, the failure is recorded on chain, your access stays on through a grace window, and Renew retries. Top up and it's paid. If the window passes, that period is skipped, never charged later."],
@@ -269,7 +231,6 @@ export function Faq() {
     <section className="band" id="faq">
       <div className="shell" style={{ maxWidth: 860 }}>
         <div className="stack" style={{ marginBottom: 24 }}>
-          <span className="eyebrow">Questions</span>
           <h2>What people ask first.</h2>
         </div>
         <div className="faq">
@@ -287,13 +248,12 @@ export function Faq() {
 
 export function FinalCta({ live }: { live: number }) {
   return (
-    <section className="night band cta-final">
+    <section className="band cta-final">
       <div className="shell stack-lg" style={{ alignItems: "center" }}>
-        <span className="eyebrow">Sign once</span>
-        <h2 style={{ maxWidth: 760 }}>Renew does the rest. And stops the second you say so.</h2>
+        <h2 style={{ maxWidth: 820 }}>Sign once. Renew does the rest, and stops the moment you say so.</h2>
         <div className="row" style={{ justifyContent: "center" }}>
-          <Link className="btn mint lg" href="/try">Try it free, no wallet <ArrowIcon /></Link>
-          <Link className="btn night-ghost lg" href={`/pay/${live}`}>Subscribe to Quill Pro</Link>
+          <Link className="btn primary lg" href="/try">Try it free, no wallet <ArrowIcon /></Link>
+          <Link className="btn lg" href={`/pay/${live}`}>Subscribe to Quill Pro</Link>
         </div>
       </div>
     </section>

@@ -93,7 +93,8 @@ app.get("/health", async (c) => {
     billing: { address: billing, gas: formatEther(bb) },
     tour: !!ctx.env.TOUR_BANK_PRIVATE_KEY,
     claude: !!ctx.env.ANTHROPIC_API_KEY,
-    telegram: !!ctx.env.TELEGRAM_BOT_TOKEN,
+    ai: ctx.env.ANTHROPIC_API_KEY ? "claude" : ctx.env.AI ? "workers-ai" : "templates",
+    telegram: !!ctx.env.TELEGRAM_BOT_TOKEN && !!ctx.env.TELEGRAM_WEBHOOK_SECRET,
   });
 });
 
@@ -432,7 +433,36 @@ app.post("/v1/telegram/link", async (c) => {
   return c.json({ url: `https://t.me/${ctx.env.TELEGRAM_BOT_NAME}?start=${code}` });
 });
 
-/** Telegram bot webhook: "/start <code>" links the chat to the wallet that asked for the code. */
+/**
+ * One-time bot setup, run by the operator: registers this Worker as the bot's webhook and sets its
+ * command menu. The bot token never leaves the Worker; the caller proves itself with the webhook secret.
+ */
+app.post("/telegram/setup", async (c) => {
+  const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret } = c.env;
+  if (!token || !secret || c.req.header("x-renew-setup") !== secret) return c.json({ ok: false }, 401);
+  const call = async (method: string, body: unknown) =>
+    (await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => r.json())) as { ok: boolean; description?: string };
+  const url = `${new URL(c.req.url).origin}/telegram/webhook`;
+  const hook = await call("setWebhook", { url, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true });
+  const cmds = await call("setMyCommands", {
+    commands: [
+      { command: "cards", description: "My subscriptions and when they renew" },
+      { command: "help", description: "What this bot does" },
+    ],
+  });
+  await call("setMyDescription", {
+    description:
+      "Renew reminders: before a subscription renews, if your wallet is short, when a payment goes through, and when one is cancelled. Every message links its on-chain proof.",
+  });
+  const me = await call("getMe", {});
+  return c.json({ ok: hook.ok && cmds.ok, webhook: hook, commands: cmds.ok, bot: me });
+});
+
+/** Telegram bot webhook: links a chat to a wallet ("/start <code>") and answers /cards and /help. */
 app.post("/telegram/webhook", async (c) => {
   const ctx = c.get("ctx");
   if (!ctx.env.TELEGRAM_WEBHOOK_SECRET || c.req.header("x-telegram-bot-api-secret-token") !== ctx.env.TELEGRAM_WEBHOOK_SECRET) {
@@ -440,28 +470,84 @@ app.post("/telegram/webhook", async (c) => {
   }
   const update = (await c.req.json()) as { message?: { chat?: { id: number }; text?: string } };
   const chatId = update.message?.chat?.id;
-  const text = update.message?.text ?? "";
-  const code = text.match(/^\/start\s+([a-f0-9]{16})$/)?.[1];
-  const reply = async (t: string) =>
+  const text = (update.message?.text ?? "").trim();
+  const app_ = ctx.env.APP_URL ?? "";
+  const reply = async (t: string, buttons?: { text: string; url: string }[]) =>
     fetch(`https://api.telegram.org/bot${ctx.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: t }),
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: t,
+        disable_web_page_preview: true,
+        reply_markup: buttons?.length ? { inline_keyboard: buttons.map((b) => [b]) } : undefined,
+      }),
     });
   if (!chatId) return c.json({ ok: true });
-  if (!code) {
-    await reply("Hi! Open Renew → My subscriptions → Get reminders on Telegram to link this chat.");
-    return c.json({ ok: true });
-  }
-  const row = await c.env.DB.prepare("SELECT address FROM profiles WHERE link_code = ? AND link_code_expires > ?")
-    .bind(code, now())
+
+  const linked = await c.env.DB.prepare("SELECT address FROM profiles WHERE telegram_chat_id = ?")
+    .bind(String(chatId))
     .first<{ address: string }>();
-  if (!row) {
-    await reply("That link has expired. Ask Renew for a new one.");
+  const code = text.match(/^\/start\s+([a-f0-9]{16})$/)?.[1];
+
+  if (code) {
+    const row = await c.env.DB.prepare("SELECT address FROM profiles WHERE link_code = ? AND link_code_expires > ?")
+      .bind(code, now())
+      .first<{ address: string }>();
+    if (!row) {
+      await reply("That link has expired. Open Renew → My cards → Get reminders on Telegram for a new one.", app_ ? [{ text: "Open My cards", url: `${app_}/me` }] : []);
+      return c.json({ ok: true });
+    }
+    // One chat follows one wallet: linking here unlinks any other wallet that used this chat.
+    await c.env.DB.prepare("UPDATE profiles SET telegram_chat_id = NULL WHERE telegram_chat_id = ?").bind(String(chatId)).run();
+    await c.env.DB.prepare("UPDATE profiles SET telegram_chat_id = ?, link_code = NULL WHERE address = ?").bind(String(chatId), row.address).run();
+    await reply(
+      `Linked to wallet ${row.address.slice(0, 6)}…${row.address.slice(-4)}.\n\nYou'll hear from me before a renewal, if your wallet is short, when a payment goes through, and when something is cancelled. Send /cards any time.`,
+    );
     return c.json({ ok: true });
   }
-  await c.env.DB.prepare("UPDATE profiles SET telegram_chat_id = ?, link_code = NULL WHERE address = ?").bind(String(chatId), row.address).run();
-  await reply(`Linked to ${row.address.slice(0, 6)}…${row.address.slice(-4)}. You'll get renewal reminders here.`);
+
+  if (/^\/cards\b/.test(text)) {
+    if (!linked) {
+      await reply("This chat isn't linked to a wallet yet. Open Renew → My cards → Get reminders on Telegram.", app_ ? [{ text: "Open My cards", url: `${app_}/me` }] : []);
+      return c.json({ ok: true });
+    }
+    const { results } = await c.env.DB.prepare(
+      `SELECT s.id, s.price, s.period, s.max_periods, s.start_at, s.paid_through, s.cancelled, p.metadata
+       FROM subscriptions s LEFT JOIN plans p ON p.id = s.plan_id
+       WHERE s.subscriber = ? ORDER BY s.cancelled ASC, s.id DESC LIMIT 8`,
+    )
+      .bind(lower(linked.address))
+      .all<{ id: number; price: string; period: number; max_periods: number; start_at: number; paid_through: number; cancelled: number; metadata: string | null }>();
+    if (!results.length) {
+      await reply("No subscriptions on this wallet yet.", app_ ? [{ text: "Try Renew", url: `${app_}/try` }] : []);
+      return c.json({ ok: true });
+    }
+    const t = await chainNow(ctx);
+    const lines = results.map((s) => {
+      const name = parsePlanMetadata(s.metadata ?? "").name ?? `Plan`;
+      const price = (Number(s.price) / 1e6).toFixed(2);
+      const every = formatPeriod(s.period);
+      let state: string;
+      if (s.cancelled) state = "closed";
+      else if (s.paid_through >= s.max_periods) state = "done";
+      else {
+        const due = s.start_at + s.paid_through * s.period;
+        const mins = Math.max(0, Math.round((due - Number(t)) / 60));
+        state = due <= Number(t) ? "due now" : mins < 120 ? `next in ${mins} min` : `next in ${Math.round(mins / 60)} h`;
+      }
+      return `#${s.id} ${name}: ${price} tUSD8 every ${every}, ${s.paid_through}/${s.max_periods} paid, ${state}`;
+    });
+    await reply(`Your Renew cards\n\n${lines.join("\n")}`, app_ ? [{ text: "Manage in Renew", url: `${app_}/me` }] : []);
+    return c.json({ ok: true });
+  }
+
+  await reply(
+    linked
+      ? `This chat follows wallet ${linked.address.slice(0, 6)}…${linked.address.slice(-4)}.\n\n/cards — your subscriptions and when they renew\n\nI message you before a renewal, if your wallet is short, when a payment goes through, and when something is cancelled.`
+      : "Hi, I'm the Renew bot. I remind you before a stablecoin subscription renews and tell you if your wallet is short, so nothing gets cut off by surprise.\n\nTo link this chat: open Renew → My cards → Get reminders on Telegram.",
+    app_ ? [{ text: linked ? "Open My cards" : "Open Renew", url: `${app_}/me` }] : [],
+  );
   return c.json({ ok: true });
 });
 

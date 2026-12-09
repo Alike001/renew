@@ -1,0 +1,28 @@
+# Security model
+
+## The contract is the only thing you trust with money
+
+It enforces the price, the period, the number of periods, one charge per period, the grace window and cancellation. The relayer and the billing assistant can only submit what people signed. If they go offline, anyone can call `charge()` and `cancel()`.
+
+## What each rule stops
+
+| Rule | Stops | Test |
+| --- | --- | --- |
+| A charge moves exactly the signed price | Overcharging | `testFuzz_neverOvercharges` |
+| One charge per period | Double charging | `test_charge_notBeforeNextPeriod` |
+| Cancel takes effect in its block | Charges after cancel | `test_cancel_stopsChargesImmediately` |
+| No charge past the agreed periods | Charging forever | `test_charge_stopsAfterMaxPeriods` |
+| Missed periods are skipped | Back-charging | `test_charge_lapsedPeriodIsNeverBackCharged` |
+| Agent signatures pass the account's policy | A runaway agent | `AgentAccount.t.sol` |
+
+## Also
+
+- **Bounded approval.** The permit is for price × periods. Revoke everything at any time with a zero permit, gasless.
+- **Replay protection.** The EIP-712 domain is bound to the chain and the contract; mandate nonces are unordered; every signature has a deadline.
+- **Reentrancy.** Checks, effects, interactions, plus a guard on charging. A failed transfer rolls the period back and is recorded as `ChargeFailed`.
+- **Fee.** Capped at 5% in the contract. It's 0.5% on testnet, taken on chain and shown on every charge.
+- **Webhooks** are HMAC-signed with a timestamp. Business sessions come from a signed message; API keys are stored hashed.
+
+<Callout tone="warn" title="Testnet only">
+The relayer, billing and tour wallets are hot wallets holding test tokens. Agent keys are ECDSA, not ERC-4337. The full list is in SECURITY.md in the repo.
+</Callout>
