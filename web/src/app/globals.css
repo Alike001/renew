@@ -322,7 +322,10 @@ pre.code .c { color: #7d8799; }
 .rcard.naira { color: #1b1f24; background: linear-gradient(135deg, #e9ebee 0%, #c9cdd3 45%, #a9afb7 100%); box-shadow: 0 1px 0 rgba(255,255,255,0.6) inset, 0 24px 50px -30px rgba(0,0,0,0.45); }
 .rcard.naira::before { background: repeating-linear-gradient(115deg, rgba(0,0,0,0.03) 0 1px, transparent 1px 9px); }
 .rcard.naira::after { display: none; }
-.rcard.closed { filter: grayscale(0.85) brightness(0.85); }
+.rcard.closed { background: radial-gradient(120% 150% at 100% 0%, #4d5651 0%, #283029 45%, #121614 100%); }
+.rcard.closed::after { display: none; }
+.rcard.closed .rc-mark { color: #b5bfb8; }
+.rcard.closed .rc-pips i.paid, .rcard.closed .rc-pips i.recovered { background: #9fb3a6; }
 .rc-top { display: flex; align-items: center; gap: 10px; }
 .rc-mark { display: grid; place-items: center; color: var(--mint); }
 .rcard.agent .rc-mark { color: #9fd0ff; }

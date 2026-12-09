@@ -80,7 +80,7 @@ function YouDoor() {
         <ul className="ticks">
           <li><Tick /><span>See the price, how often, and how many times it can renew, on one card.</span></li>
           <li><Tick /><span>A money calendar shows what renews when, and warns you if your balance won&apos;t cover it.</span></li>
-          <li><Tick /><span>Notices in English, Pidgin, Yoruba, Hausa and French, here or on Telegram.</span></li>
+          <li><Tick /><span>Notices in English, Pidgin, Yoruba, Hausa and French, before and after every renewal.</span></li>
           <li><Tick /><span>Close one card, or revoke every approval at once. One signature, no gas.</span></li>
         </ul>
         <div className="row">

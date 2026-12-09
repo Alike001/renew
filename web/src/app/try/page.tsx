@@ -305,7 +305,7 @@ export default function TryPage() {
                 ))}
               </div>
             ) : (
-              <p className="small muted">Notices show up here as they&apos;re sent: subscribed, renewed, low balance, couldn&apos;t renew, recovered, cancelled. In English, Pidgin, Yoruba, Hausa or French, and on Telegram.</p>
+              <p className="small muted">Notices show up here as they&apos;re sent: subscribed, renewed, low balance, couldn&apos;t renew, recovered, cancelled. In English, Pidgin, Yoruba, Hausa or French.</p>
             )}
           </div>
           {t ? <button className="btn ghost sm" onClick={reset}>Start over with a new wallet</button> : null}

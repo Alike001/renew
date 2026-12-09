@@ -1,52 +1,90 @@
-# Renew: subscriptions in stablecoins, on QDay Aevum
+<p align="center">
+  <a href="https://renew.iamalikex.tech">
+    <img src=".github/assets/hero.webp" width="960" alt="Renew's home page: a naira debit card stamped DECLINED for ChatGPT Plus, next to a Renew card stamped RENEWED with its transaction on QDay Aevum. Headline: Your naira card got declined. Your subscription renews anyway." />
+  </a>
+</p>
 
-**Card declined? Pay with the dollars you already hold.** Renew is a *card on file* for tUSD8. You subscribe once with two signatures and pay no gas. It renews by itself and warns you before it does. You can cancel in one tap. The contract guarantees a business can **never take more, take twice, or take after you cancel**. AI agents can subscribe too, but only inside limits their owner sets.
+<h1 align="center">Renew</h1>
+<p align="center"><b>Your naira card got declined. Your subscription renews anyway.</b><br/>
+Subscriptions paid in stablecoins on QDay Aevum. Sign once, and Renew charges each period by itself, warns you before you run short, and stops the second you cancel. The contract makes sure no business ever takes more than you agreed, and AI agents can subscribe only inside the rules their owner set.</p>
+
+<p align="center">
+  <a href="https://renew.iamalikex.tech/try"><b>Try it free, no wallet</b></a>
+  &nbsp;·&nbsp;
+  <a href="#demo-video"><b>Demo video</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://renew.iamalikex.tech/proof"><b>Proof</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://renew.iamalikex.tech/docs"><b>Docs</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://renew.iamalikex.tech/merchant?address=0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236"><b>Business dashboard</b></a>
+  &nbsp;·&nbsp;
+  <a href="mcp/README.md"><b>MCP server</b></a>
+</p>
+
+Built for **Aevum Builder Challenge #1** (QDay × DoraHacks) · track **Decentralized Payments**. Jump to [how Renew meets the judging criteria](#how-renew-meets-the-hackathon).
+
+## At a glance
 
 | | |
 |---|---|
-| **Live app** | https://renew.iamalikex.tech (mirror: https://renew-self.vercel.app) |
-| **Try it with no wallet** | https://renew.iamalikex.tech/try: a whole subscription life on Aevum in ~3 minutes |
-| **Demo video** | _link added at submission_ |
-| **Network** | QDay Aevum testnet (chain `44005`), tUSD8 |
-| **Contracts** | [Renew](https://explorer-test.qday.info/address/0xB7BC366740ebF417c677160Ca6d5B83835FC23Da) · [AgentAccountFactory](https://explorer-test.qday.info/address/0x2a406E24394D011EaA95421575CE0fAB091E98Fa), both verified |
-| **Tests** | 46 contract tests · 24 service unit tests · 8 end-to-end tests against a fork of Aevum |
-
----
+| **What it is** | A "card on file" for stablecoins: a signed, bounded mandate (this price, this often, at most this many times) that a business can collect on and the Renew contract enforces. Every subscription is shown as a **Renew card** locked to one business |
+| **Who it's for** | People whose bank cards fail on dollar subscriptions (Nigeria first) · businesses that want recurring revenue in tUSD8 · developers giving AI agents a budget |
+| **Getting in** | [/try](https://renew.iamalikex.tech/try) runs a whole subscription life with a throwaway wallet in about 3 minutes. With your own wallet: two signatures, no gas. No tUSD8? **Your first one is on us**: Renew sends a new wallet a starter balance, once |
+| **Safety** | Never more than the signed price, never twice in a period, never after cancel, never past the agreed periods, no back-charging. Each rule has a test that tries to break it ([SECURITY.md](docs/SECURITY.md)) |
+| **AI agents** | An ERC-1271 account per agent, with its own balance and a policy: top price, periods, number of subscriptions, expiry. The account checks the policy on every signature. Works in Claude through the [Renew MCP server](mcp/README.md) |
+| **Aevum pieces** | tUSD8 `permit` (EIP-2612 and its ERC-1271 `bytes` form), EIP-3009 `transferWithAuthorization`, EIP-712 mandates, CREATE2 agent accounts, the Aevum explorer's decoded errors ([Built on Aevum](#built-on-aevum)) |
+| **Proof** | Verified contracts on Aevum testnet, 20+ renewals nobody clicked, a refused charge you can open, an agent run through MCP ([Proof](#proof)) · 46 contract tests, 24 unit tests, 8 end-to-end tests |
+| **Live** | App at [renew.iamalikex.tech](https://renew.iamalikex.tech) (Vercel) · API on Cloudflare Workers + D1 · a heartbeat subscription renews every 30 minutes, so there's always a recent renewal to look at |
 
 ## The problem
 
-I tried to pay for ChatGPT Plus with my Nigerian card. It was declined, again and again. Naira cards are routinely declined by dollar merchants, or capped at $20–50 a month. ChatGPT Plus is the single most common reason Nigerians get a virtual card at all. Millions of people in countries with currency controls hold their dollars as stablecoins. But **a stablecoin can only be pushed, never charged**. There is no "card on file". You either pay by hand every month and lose access when you forget, or sign an unlimited approval and hope.
+A student in Lagos pays for ChatGPT Plus with a naira debit card. On renewal day it's declined. Not because they can't pay, but because of the card:
 
-Renew is the missing piece: a **bounded, cancellable mandate** that a business can collect on, enforced by a contract on Aevum.
+- **Most Nigerian banks cap foreign card spending at $20–$50 a month**, and some at zero ([apoints.us, 2026](https://apoints.us/blog/virtual-dollar-card-nigeria-subscriptions-netflix-spotify-chatgpt); [evertry.co, 2026](https://evertry.co/blog/how-to-pay-for-spotify-premium-in-nigeria)).
+- International payments are **off by default**, and **Verve cards can't reach foreign merchants** at all ([daya.co, 2026](https://daya.co/blog/how-to-pay-for-netflix-from-nigeria)).
+- **$1 pre-authorisation checks fail, and some merchants block Nigerian card BINs** ([apoints.us](https://apoints.us/blog/virtual-dollar-card-nigeria-subscriptions-netflix-spotify-chatgpt)).
+- When the balance is short on the day, the renewal fails and the subscription stops, with no warning beforehand ([lint.finance, 2026](https://www.lint.finance/blog/7066-how-to-pay-for-netflix-in-nigeria)).
 
-## What a judge can verify in 3 minutes
+"ChatGPT Plus is the single most common reason Nigerians get a virtual card in 2026", and those virtual cards get blocked too. Meanwhile, many of the same people already hold dollars as stablecoins. But on-chain there is **no card on file**. You either pay by hand every month, or sign an unlimited approval and trust the business.
 
-1. Open **[/try](https://renew.iamalikex.tech/try)** and press start. The app creates a fresh wallet and subscribes it to a one-minute plan. Watch it **renew by itself**, then **fail on chain** when the wallet runs dry. Top up and it **recovers**. Cancel, then press **"Try to charge me now"**: the chain refuses, and the refusal is a failed transaction you can open on the explorer.
-2. Open **[/demo/writer](https://renew.iamalikex.tech/demo/writer)**. Quill is a real integration: Pro features unlock while a Renew subscription is paid and lock when it isn't.
-3. Open **[/merchant?address=0xa0B7…7236](https://renew.iamalikex.tech/merchant?address=0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236)**. It shows the demo business's MRR, subscribers, collected revenue and **revenue recovered by retries**, plus a live activity feed.
-4. Open **[/agents](https://renew.iamalikex.tech/agents)**. You create an agent account whose policy says "max 0.10 tUSD8 per period". The agent subscribes to a 0.05 data feed and gets **approved**. It tries a 20 tUSD8 plan and gets **refused: price above limit**.
+<p align="center"><img src=".github/assets/problem.webp" width="900" alt="Renew's problem section: five reasons a naira card fails on renewal day, each with a 2026 source, next to what Renew does instead" /></p>
 
-## Features
+## The idea
 
-**For subscribers** ([/me](https://renew.iamalikex.tech/me))
-- **Gasless checkout:** two EIP-712 signatures (mandate + tUSD8 permit). The relayer pays the gas, and the first period is charged in the same transaction.
-- **Consent card:** "Quill can take up to 0.10 tUSD8 once every 3 minutes for 12 periods. It can never take more, take twice in a period, or take anything after you cancel." The same card is your receipt.
-- **Renewal timeline:** one cell per period (paid ✓, retrying, recovered ↺, skipped, upcoming), each linked to its transaction.
-- **Money calendar:** renewals for the next 30 days against your balance, e.g. "Short by 0.20 tUSD8 for Friday's renewal".
-- **Cancel** any subscription with one signature, no gas. **Revoke everything** with one zero-permit.
-- **Pay now** recovers a past-due period right after a top-up.
-- **Notices** in English, Nigerian Pidgin, Yoruba, Hausa and French: subscribed, renewing soon, balance short, couldn't renew, recovered, lapsed, cancelled. Optional Telegram delivery. If an Anthropic key is set, Claude rewrites the wording, and a guard keeps every amount and date exactly as in the template.
+Renew turns a subscription into a **signed, bounded mandate** that the chain enforces:
 
-**For businesses** ([/merchant](https://renew.iamalikex.tech/merchant))
-- Create plans with a live consent-card preview. Share a checkout link (`/pay/<id>?return=…`) or a one-line button (`button.js`).
-- KPIs: MRR, paying subscribers, churn, collected, **recovered by retries**, and a 14-day chart.
-- **Signed webhooks** (HMAC-SHA256, Stripe-style `Renew-Signature`), retried with backoff, with a delivery log and one-click retry.
-- API keys, an access check (`GET /v1/access`), and a REST API over everything.
+1. **Subscribe once.** You sign the mandate (plan, price, period, how many periods, deadline) and a tUSD8 permit for exactly price × periods. Renew's relayer submits it and pays the gas, and the first period is paid in the same transaction.
+2. **It renews by itself.** Renew's billing assistant charges each period when it's due. Anyone may call `charge()`, but the contract only lets it take what you signed, once per period.
+3. **Short? Warned, kept on, retried.** You're told before a renewal you can't cover. A failed charge is recorded on chain (`ChargeFailed`), your access stays on through the grace window, and the charge is retried. Top up and it's **recovered**. If the window passes, that period is skipped for good: no debt builds up.
+4. **Cancel in one tap.** One signature, relayed for you. From that block on, the contract refuses every charge, and you can watch it refuse.
 
-**For AI agents** ([/agents](https://renew.iamalikex.tech/agents), [`mcp/`](mcp/))
-- **AgentAccount (ERC-1271):** the owner sets a policy covering approved businesses, max price per period, shortest period, max periods, max subscriptions, max approval and expiry. The account decodes everything the agent signs and checks it against that policy. `checkAgentSignature` explains every refusal.
-- Created and funded **without gas**: CREATE2 factory, plus an EIP-3009 `transferWithAuthorization` funding signature. The owner revokes, re-limits or withdraws by signature.
-- **MCP server:** `renew_list_plans`, `renew_account`, `renew_subscribe`, `renew_my_subscriptions` and `renew_cancel`, so Claude or any MCP client can pay for tools and data inside the owner's limits.
+## One real subscription
+
+The live tour ran subscription #4 on production. Every step happened on Aevum testnet:
+
+<p align="center"><img src=".github/assets/lifecycle.webp" width="900" alt="The 'One subscription, start to finish' section: six steps on the left, and a Renew card stamped REFUSED with the reverted transaction ChargeNotPossible(1) on the right" /></p>
+
+| Step | What happened | Transaction |
+|---|---|---|
+| 1 | Subscribed with two signatures; first period paid; no gas | [`0x4b6260e9…`](https://explorer-test.qday.info/tx/0x4b6260e9d70cfc671665644bd2faedd86cec8e550ba220ea31d0e4aaaecea108) |
+| 2 | Renewed by itself, one minute later | [`0x6eb55091…`](https://explorer-test.qday.info/tx/0x6eb5509168f926ff3db73cec22d3e74c466b7dfb2c405e364b4542a400f9dd36) |
+| 3 | Wallet empty: `ChargeFailed(InsufficientBalance)` recorded, notice sent, access kept | [`0x1f9e6574…`](https://explorer-test.qday.info/tx/0x1f9e65740a0559c2c8257f2dc4091a6ca780fa57207f30f08b0516b33d1db0dc) |
+| 4 | Topped up, then **recovered** | [`0xa85a76f3…`](https://explorer-test.qday.info/tx/0xa85a76f3be24e8fabe12de795422e88d67770070bdf42a84a48c1348cc24c511) |
+| 5 | Cancelled with one signature, no gas | [`0x190c24a6…`](https://explorer-test.qday.info/tx/0x190c24a61c95e73b7feeedee8a1ff5d32831f3470565ee0839f1f8995095df20) |
+| 6 | A charge sent after the cancel was **refused**; the explorer decodes it as `ChargeNotPossible(1)` | [`0xbbf44342…`](https://explorer-test.qday.info/tx/0xbbf443420b02e736f97a1409825cbe1e8158d1158ed1f784ac058ebb61852276) |
+
+## Try it in 3 minutes
+
+1. **[/try](https://renew.iamalikex.tech/try)**: press **Start the live tour**. Renew makes a fresh wallet for you and subscribes it to a one-minute plan. Watch your Renew card fill in as it renews, fails, recovers, closes, and finally refuses a charge. Every step links to the explorer.
+2. **[/pay/4](https://renew.iamalikex.tech/pay/4)**: subscribe to *Quill Pro* with your own wallet (MetaMask, Rabby…). No tUSD8? Press **Send me 0.20 tUSD8**, once per wallet. Then open **[Quill](https://renew.iamalikex.tech/demo/writer)**, a demo app that unlocks while your subscription is paid.
+3. **[/me](https://renew.iamalikex.tech/me)**: your Renew cards, a money calendar, notices in five languages, and buttons to cancel, pay now or revoke everything.
+4. **[/merchant](https://renew.iamalikex.tech/merchant?address=0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236)**: the demo business's MRR, subscribers and **revenue recovered by retries**. Connect your own wallet to create a plan, and get a pay link, a button, a webhook and an API key.
+5. **[/agents](https://renew.iamalikex.tech/agents)**: give an agent its own account and rules. Ask it to subscribe to something cheap (approved) and to something expensive (refused, with the reason).
+
+## Demo video
+
+**[Watch the demo](#)** (link added at submission). Four minutes: the problem, the live tour, a wallet checkout, the business dashboard, an agent in Claude refused by its own rules, and the code.
 
 ## How it works
 
@@ -58,49 +96,133 @@ flowchart LR
   API -- "relayer pays gas" --> R[(Renew contract<br/>Aevum testnet)]
   R -- "ERC-1271 isValidSignature" --> AA[(AgentAccount<br/>owner policy)]
   R -- "permit / transferFrom" --> T[(tUSD8)]
-  CRON[Billing assistant<br/>cron every 30 s] -- "chargeMany, retries" --> R
+  CRON[Billing assistant<br/>every 30 s] -- "chargeMany, retries" --> R
   R -- "events" --> IDX[Indexer] --> DB[(D1)]
-  DB --> N[Notices · Telegram] & WH[Signed webhooks] --> M[Business]
+  DB --> N[Notices in 5 languages] & WH[Signed webhooks] --> M[Business]
 ```
 
 - **Periods come from the clock.** Period *k* starts at `start + k·period` and can be charged once, only inside its grace window. A missed period is skipped for good: **no back-charging**.
 - **`chargeMany` never reverts the batch.** A due period that can't be paid emits `ChargeFailed(reason)`, so failures are on-chain records and one bad wallet can't block everyone else.
-- **The billing assistant is a convenience, not a trust assumption.** `charge()` and `cancel()` are permissionless or signature-based. If Renew's servers vanish, anyone can keep subscriptions running, and subscribers can still cancel.
-- Billing decisions use the **chain's clock**, and each charge is confirmed with an `isDue` multicall before it is sent.
+- **The billing assistant is a convenience, not a trust assumption.** Anyone can call `charge()`, and `cancel()` works directly or by signature. If Renew's servers vanish, anyone can keep subscriptions running, and subscribers can still cancel.
+- Billing decisions use the **chain's clock**, and each charge is confirmed with an `isDue` multicall before it's sent. The relayer simulates every call first and explains reverts in plain language.
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/DESIGN.md](docs/DESIGN.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
+More detail: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [API.md](docs/API.md) · [SECURITY.md](docs/SECURITY.md) · [DESIGN.md](docs/DESIGN.md) · [ROADMAP.md](docs/ROADMAP.md)
 
-## On-chain proof (Aevum testnet)
+## Built on Aevum
+
+| Piece | The job it does in Renew |
+|---|---|
+| **tUSD8** (FiatToken v2.2, 6 decimals) | The money: every price, charge, fee and balance |
+| **tUSD8 `permit`** (EIP-2612) and **`permit(bytes)`** (ERC-1271) | One signature approves exactly the commitment, price × periods, never an unlimited amount. Agent accounts sign permits too |
+| **tUSD8 `transferWithAuthorization`** (EIP-3009) | The owner funds an agent account by signature, with no gas |
+| **EIP-712** | The subscribe and cancel mandates: what the subscriber reads in the wallet is what the contract enforces |
+| **ERC-1271 smart accounts** | `AgentAccount` checks its owner's policy inside `isValidSignature`, so both Renew and tUSD8 enforce it |
+| **CREATE2** | `AgentAccountFactory` makes an agent's account at an address known before it exists, gasless through the relayer |
+| **Aevum explorer** (Blockscout) | Custom errors decode on the explorer, so a refused charge reads `ChargeNotPossible(reason)`. Every screen links its transactions |
+| **Aevum testnet** (chain 44005, legacy gas) | Runs the contracts, the relayer and billing wallets, and the heartbeat subscription |
+
+## Everything Renew does
+
+<details>
+<summary><b>For subscribers</b></summary>
+
+- Every subscription as a Renew card: business, price, period, how many periods, and live pips for paid, recovered, due, failing and skipped periods ([`RenewCard.tsx`](web/src/components/RenewCard.tsx), [`SubCard.tsx`](web/src/components/SubCard.tsx)).
+- Gasless subscribe, cancel, pay now and revoke-all; the permit only covers the commitment ([`actions.ts`](web/src/lib/actions.ts), [`relayer.ts`](services/src/relayer.ts)).
+- A money calendar for the next 30 days, with a warning when the balance won't cover a renewal ([`me/page.tsx`](web/src/app/me/page.tsx)).
+- Notices before and after each renewal, in English, Nigerian Pidgin, Yoruba, Hausa and French ([`wording.ts`](services/src/wording.ts)), with an optional Claude rewrite behind a facts check.
+- Starter balance: a wallet with no tUSD8 gets enough for a first payment and a renewal, once ([`starter.ts`](services/src/starter.ts)).
+- A wallet-free tour that runs a whole subscription life with real transactions ([`tour.ts`](services/src/tour.ts), [`try/page.tsx`](web/src/app/try/page.tsx)).
+</details>
+
+<details>
+<summary><b>For businesses</b></summary>
+
+- Create, pause and resume plans; end a subscription, but never raise its price ([`Renew.sol`](contracts/src/Renew.sol)).
+- Pay links and a two-line button: `<script src="https://renew.iamalikex.tech/button.js" data-plan="4" async></script>` ([`button.js`](web/public/button.js)).
+- A dashboard: MRR, subscribers by status, collected, fees, **revenue recovered by retries**, a 14-day chart, a subscriber table and activity ([`merchant/page.tsx`](web/src/app/merchant/page.tsx)).
+- Sign-in with the wallet (EOA or ERC-1271), API keys, HMAC-signed webhooks with retries and a delivery log, and an access check API ([API.md](docs/API.md), [`webhook-server.ts`](examples/src/webhook-server.ts)).
+</details>
+
+<details>
+<summary><b>For AI agents</b></summary>
+
+- `AgentAccount`: owner + agent key + policy (max price, min period, max periods, max subscriptions, max allowance, expiry, approved businesses). It's checked in `isValidSignature` for mandates, permits and cancels ([`AgentAccount.sol`](contracts/src/AgentAccount.sol)).
+- `checkAgentSignature` returns a reason, so an agent learns *why* it was refused before anything is sent.
+- The owner revokes the agent with one signature (`executeBySig`, gasless) and funds the account by EIP-3009.
+- [MCP server](mcp/README.md) with five tools: `renew_list_plans`, `renew_account`, `renew_subscribe`, `renew_my_subscriptions` and `renew_cancel`. Tested live with Claude: it subscribed inside the policy, was refused "price above limit" outside it, and cancelled.
+</details>
+
+<details>
+<summary><b>Under the hood</b></summary>
+
+- Indexer over `eth_getLogs` in 1000-block chunks, one confirmation, idempotent by (block, log index) ([`indexer.ts`](services/src/indexer.ts)).
+- Billing: due periods from the chain's clock, a retry backoff of `clamp(grace/4, 30 s, 6 h)`, an `isDue` multicall, and `chargeMany` in batches of 40 ([`billing.ts`](services/src/billing.ts)).
+- Webhooks: HMAC-SHA256, retried after 30 s, 2 min, 10 min, 1 h, 6 h and 24 h ([`webhooks.ts`](services/src/webhooks.ts)).
+- One Hono app runs on Cloudflare Workers (D1) and on Node (a D1 shim over `node:sqlite`) for local runs and tests ([`node.ts`](services/src/node.ts)).
+</details>
+
+<p align="center"><img src=".github/assets/agents.webp" width="900" alt="The AI agents tab: Claude subscribes to the market data feed through the Renew MCP server, then is refused Writer Pro because the price is above the account's limit; an agent card shows the balance and rules" /></p>
+
+## How Renew meets the hackathon
+
+| Criterion | How Renew meets it | Check it here |
+|---|---|---|
+| **UX and presentation** | One picture for everything: the Renew card. A wallet-free tour, a two-signature checkout with a live card preview, a starter balance for empty wallets, plain-language errors and refusal reasons, notices in five languages, phone and desktop | [/try](https://renew.iamalikex.tech/try) · [/pay/4](https://renew.iamalikex.tech/pay/4) |
+| **Demo** | The core flow and the edge cases, on testnet: renewal, failure, recovery, cancel, a refused charge, an agent refused by its policy. Every step shows its hash and links to the explorer | [Proof](https://renew.iamalikex.tech/proof) · [Demo video](#demo-video) |
+| **Documentation** | This README, architecture with workflows, API and webhooks, a security model mapped to tests, env vars, addresses, repro steps, honest limits, a roadmap | [docs/](docs) |
+| **Innovation** | Recurring payments as a bounded mandate with clock-derived periods, on-chain failure records and recovery. Agent accounts whose policy is enforced inside ERC-1271 by both Renew and tUSD8. A charge refused on chain that anyone can open | [`Renew.sol`](contracts/src/Renew.sol) · [`AgentAccount.sol`](contracts/src/AgentAccount.sol) |
+| **Technical quality and platform integration** | Smart accounts (ERC-1271), scoped agent keys with expiry and spend caps, tUSD8 permit, permit(bytes) and EIP-3009. A simulate-then-send relayer with nonce retries, async confirmations, an idempotent indexer, and 46 + 24 + 8 tests including fuzzing and an Aevum fork with the real tUSD8 | [SECURITY.md](docs/SECURITY.md) · [`contracts/test`](contracts/test) |
+| **Real-world utility** | An audience with real demand: people whose naira cards fail on dollar subscriptions, the businesses selling to them, and agent builders. Business model: a fee per charge (0.5% on testnet, capped at 5% by the contract). A roadmap to mainnet | [Roadmap](docs/ROADMAP.md) |
+| **Safety, trust and controls** | Least privilege (the permit covers the commitment only), expiry, per-agent caps, instant revoke, cancel enforced on chain, no back-charging, a refusal you can open, and a full on-chain audit trail | [Promises](https://renew.iamalikex.tech/#promises) · [SECURITY.md](docs/SECURITY.md) |
+| **Requirements** | Public repo (MIT) · contracts on Aevum testnet with verified source · live deployment · demo video · docs | this repo · [renew.iamalikex.tech](https://renew.iamalikex.tech) |
+
+## Proof
 
 | What | Transaction |
 |---|---|
-| Deploy Renew | [0x7e98a689…](https://explorer-test.qday.info/tx/0x7e98a68965a552c389c84fb2805264adcf6c5b1ba441f425185104be151982d3) |
-| Deploy AgentAccountFactory | [0x20a660ef…](https://explorer-test.qday.info/tx/0x20a660ef328a1a12b07ce532563e0a0d173f5933119d18d409a0a6f1a5dc234d) |
-| First gasless subscription (first period paid) | [0xb70ba919…](https://explorer-test.qday.info/tx/0xb70ba919c75f162cfee1f98fc17511ea33896af42710d8524ed1b0074d19dd11) |
-| First automatic renewal (nobody clicked) | [0x19fd119f…](https://explorer-test.qday.info/tx/0x19fd119fa460b3a54663629ad0f70918239caf291ef855db8a209e5930ec7d45) |
-| Tour: subscribe | [0x4b6260e9…](https://explorer-test.qday.info/tx/0x4b6260e9d70cfc671665644bd2faedd86cec8e550ba220ea31d0e4aaaecea108) |
-| Tour: automatic renewal | [0x6eb55091…](https://explorer-test.qday.info/tx/0x6eb5509168f926ff3db73cec22d3e74c466b7dfb2c405e364b4542a400f9dd36) |
-| Tour: `ChargeFailed` (balance too low) | [0x1f9e6574…](https://explorer-test.qday.info/tx/0x1f9e65740a0559c2c8257f2dc4091a6ca780fa57207f30f08b0516b33d1db0dc) |
-| Tour: recovered after top-up | [0xa85a76f3…](https://explorer-test.qday.info/tx/0xa85a76f3be24e8fabe12de795422e88d67770070bdf42a84a48c1348cc24c511) |
-| Tour: gasless cancel | [0x190c24a6…](https://explorer-test.qday.info/tx/0x190c24a61c95e73b7feeedee8a1ff5d32831f3470565ee0839f1f8995095df20) |
-| Tour: charge after cancel, **refused** (`ChargeNotPossible`) | [0xbbf44342…](https://explorer-test.qday.info/tx/0xbbf443420b02e736f97a1409825cbe1e8158d1158ed1f784ac058ebb61852276) |
-| Agent account created (gasless) | [0xf2b5adaa…](https://explorer-test.qday.info/tx/0xf2b5adaa322d684c637558697243b1f190a0e57ea133efa10ce2c90a9eeb5093) |
-| Agent account funded by signature (EIP-3009) | [0x1279c2a4…](https://explorer-test.qday.info/tx/0x1279c2a483e295e3288a9eff258ae753d1362d06ce3010bd6983e6b3177fb86a) |
-| Agent subscribed via MCP (inside policy) | [0x65b8093f…](https://explorer-test.qday.info/tx/0x65b8093f4212cf965c36eabd0516a4a795f0c6b3ce8ee3190bc3eff6d2f75f9e) |
-| Agent cancelled via MCP | [0x2bd5d93b…](https://explorer-test.qday.info/tx/0x2bd5d93be43179683ee6ff9bd44d13938ce9673585e60af2dfb6f00fa7b4a060) |
+| Deploy Renew | [`0x7e98a689…`](https://explorer-test.qday.info/tx/0x7e98a68965a552c389c84fb2805264adcf6c5b1ba441f425185104be151982d3) |
+| Deploy AgentAccountFactory | [`0x20a660ef…`](https://explorer-test.qday.info/tx/0x20a660ef328a1a12b07ce532563e0a0d173f5933119d18d409a0a6f1a5dc234d) |
+| First gasless subscription (first period paid) | [`0xb70ba919…`](https://explorer-test.qday.info/tx/0xb70ba919c75f162cfee1f98fc17511ea33896af42710d8524ed1b0074d19dd11) |
+| First automatic renewal (subscription #1 ran 20 periods, 19 of them by itself) | [`0x19fd119f…`](https://explorer-test.qday.info/tx/0x19fd119fa460b3a54663629ad0f70918239caf291ef855db8a209e5930ec7d45) |
+| The six steps of subscription #4 | [above](#one-real-subscription) |
+| Heartbeat subscription #5 (Quill Lite, every 30 minutes) | [`0x106ec848…`](https://explorer-test.qday.info/tx/0x106ec84873b7d1dc1ad74d1f1437b5ad32b19b9a1ff93c2cfc98fd8f4f803916) |
+| Agent account created (gasless) | [`0xf2b5adaa…`](https://explorer-test.qday.info/tx/0xf2b5adaa322d684c637558697243b1f190a0e57ea133efa10ce2c90a9eeb5093) |
+| Agent account funded by signature (EIP-3009) | [`0x1279c2a4…`](https://explorer-test.qday.info/tx/0x1279c2a483e295e3288a9eff258ae753d1362d06ce3010bd6983e6b3177fb86a) |
+| Agent subscribed via MCP (inside its policy) | [`0x65b8093f…`](https://explorer-test.qday.info/tx/0x65b8093f4212cf965c36eabd0516a4a795f0c6b3ce8ee3190bc3eff6d2f75f9e) |
+| Agent cancelled via MCP | [`0x2bd5d93b…`](https://explorer-test.qday.info/tx/0x2bd5d93be43179683ee6ff9bd44d13938ce9673585e60af2dfb6f00fa7b4a060) |
 
-## Addresses
+Live counts, read from the contract's events: [renew.iamalikex.tech/proof](https://renew.iamalikex.tech/proof).
+
+**Tests:** 46 Foundry tests (unit, fuzz, and a fork of Aevum with the real tUSD8 covering `permit`, `permit(bytes)` and EIP-3009 with `bytes` signatures), 24 service unit tests, and 8 end-to-end tests on a local fork (subscribe → renew → fail → recover → cancel → refuse, webhooks, agent policy). CI runs them on every push.
+
+### Addresses (Aevum testnet, chain 44005)
 
 | Contract | Address |
 |---|---|
-| Renew | `0xB7BC366740ebF417c677160Ca6d5B83835FC23Da` |
-| AgentAccountFactory | `0x2a406E24394D011EaA95421575CE0fAB091E98Fa` |
-| tUSD8 (FiatToken v2.2) | `0x456569838f1d43009A91ebA4263147Afd7233483` |
-| Demo business | `0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236` |
+| Renew (verified) | [`0xB7BC366740ebF417c677160Ca6d5B83835FC23Da`](https://explorer-test.qday.info/address/0xB7BC366740ebF417c677160Ca6d5B83835FC23Da) |
+| AgentAccountFactory (verified) | [`0x2a406E24394D011EaA95421575CE0fAB091E98Fa`](https://explorer-test.qday.info/address/0x2a406E24394D011EaA95421575CE0fAB091E98Fa) |
+| tUSD8 (FiatToken v2.2) | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
+| Demo business | [`0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236`](https://explorer-test.qday.info/address/0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236) |
+| Agent account (MCP demo) | [`0xAB8Aa16aC17d3F669ee82c5292a3b7E9FB5Dcc4E`](https://explorer-test.qday.info/address/0xAB8Aa16aC17d3F669ee82c5292a3b7E9FB5Dcc4E) |
 
-Plans: #4 Quill Pro (0.10 / 3 min, the demo app), #3 Market data feed for agents (0.05 / 5 min), #2 Writer Pro monthly (20 / month), #5 the tour's one-minute plan.
+Plans: **#4** Quill Pro (0.10 / 3 min, the demo app) · **#6** Quill Lite (0.01 / 30 min, the heartbeat) · **#3** Market data feed for agents (0.05 / 5 min) · **#2** Writer Pro (20 / month) · **#5** the tour's one-minute plan.
 
-## Run it yourself
+## Code map
+
+```
+contracts/       Renew.sol · AgentAccount.sol · AgentAccountFactory.sol · tests (unit, fuzz, Aevum fork) · deploy script
+services/        Renew API: relayer, indexer, billing assistant, notices, webhooks, live tour, starter balance
+                 (Cloudflare Worker + D1, or Node)
+web/             Next.js app: landing, /try, /pay, /me, /merchant, /agents, /proof, /demo/writer, /docs
+mcp/             MCP server for AI agents
+packages/aevum/  Shared chain config, ABIs, typed-data builders
+examples/        Subscribe from a script · a webhook receiver that verifies signatures
+docs/            Spec, design, architecture, API, security, roadmap
+```
+
+Read first: [`Renew.sol`](contracts/src/Renew.sol), [`AgentAccount.sol`](contracts/src/AgentAccount.sol), [`billing.ts`](services/src/billing.ts), [`tour.ts`](services/src/tour.ts).
+
+## Run it locally
 
 Requirements: Node 22+, pnpm 10, Foundry.
 
@@ -114,7 +236,7 @@ make fork                          # terminal 1: chain 440050 on :8555
 make deploy-fork                   # terminal 2
 cp services/.dev.vars.example services/.dev.vars   # fill in the fork addresses + test keys
 pnpm --filter @renew/services build:node && node services/dist/node.mjs   # API on :8799
-pnpm --filter @renew/services e2e  # 8 end-to-end tests: subscribe → renew → fail → recover → cancel → refuse, webhooks, agent policy
+pnpm --filter @renew/services e2e  # 8 end-to-end tests
 
 # Web app
 cp web/.env.example web/.env.local  # RENEW_API_URL=http://localhost:8799, NEXT_PUBLIC_CHAIN_ID=440050
@@ -129,7 +251,7 @@ pnpm --filter web dev
 | `web` | `NEXT_PUBLIC_CHAIN_ID` | `44005` (Aevum) or `440050` (local fork) |
 | `web` | `NEXT_PUBLIC_WC_PROJECT_ID` | Optional WalletConnect project id |
 | `services` | `CHAIN_ID`, `RPC_URL`, `APP_URL`, `ALLOWED_ORIGINS` | Network and app settings |
-| `services` (secret) | `RELAYER_PRIVATE_KEY`, `BILLING_PRIVATE_KEY`, `TOUR_BANK_PRIVATE_KEY` | Testnet hot wallets: gasless relay, billing, the /try tour |
+| `services` (secret) | `RELAYER_PRIVATE_KEY`, `BILLING_PRIVATE_KEY`, `TOUR_BANK_PRIVATE_KEY` | Testnet hot wallets: gasless relay, billing, the tour and starter balances |
 | `services` (secret) | `SESSION_SECRET` | Signs business sessions |
 | `services` (optional) | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | Claude rewrites notices (templates otherwise) |
 | `services` (optional) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME`, `TELEGRAM_WEBHOOK_SECRET` | Telegram reminders |
@@ -141,16 +263,16 @@ pnpm --filter web dev
 - **Web:** a Vercel project with root directory `web`, with `RENEW_API_URL` pointed at the Worker.
 - **Contracts:** `make deploy-aevum ACCOUNT=<keystore> SENDER=<address>` then `make verify-aevum`.
 
-## Project layout
+## Honest limits
 
-```
-contracts/   Renew.sol, AgentAccount.sol, AgentAccountFactory.sol, tests (unit + fork), deploy script
-services/    Renew API: relayer, indexer, billing assistant, notices, webhooks, live tour (Cloudflare Worker + D1, or Node)
-web/         Next.js app: landing, /try, /pay, /me, /merchant, /agents, /demo/writer, /docs
-mcp/         MCP server for AI agents
-packages/aevum/  Shared chain config, ABIs, typed-data builders
-docs/        Spec, design, architecture, API, security, roadmap
-```
+- **Testnet only**, with tUSD8 test tokens. The contracts are **not audited**.
+- People need stablecoins first. There's no on-ramp from naira yet; bridges and on-ramps are first on the [roadmap](docs/ROADMAP.md).
+- The relayer, billing and tour wallets are server hot wallets on testnet. They can't take money outside a signed mandate, and anyone can call `charge()` or cancel directly, but the gasless path depends on them staying up.
+- The starter balance and the tour are funded from a small tUSD8 bank (testnet faucets are limited), with per-wallet, per-IP and daily caps.
+- In production, notices use the five-language templates. The Claude rewrite and Telegram delivery are built but switched off, because no API key or bot token is configured, and they have no automated tests yet.
+- Agent accounts use a plain ECDSA agent key with an on-chain policy, not ERC-4337 session keys: Aevum's bundler and Kernel factory weren't reliable enough during the challenge. The ERC-8004 identity registry isn't open for this challenge, so agents have no on-chain identity yet.
+- The dashboard reads an indexer that trails the chain by a few blocks. The chain is the source of truth, and every number links to it.
+- No outside users yet: we ran everything so far ourselves.
 
 ## License and credits
 
