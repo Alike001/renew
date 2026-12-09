@@ -12,6 +12,8 @@ import { chain, FAUCET_URL } from "@/lib/env";
 import { relative, short, usd, when } from "@/lib/format";
 import { BellIcon, ShieldIcon, WarnIcon } from "@/components/Icons";
 import { ActionButton, Amount, Countdown, Empty, Proof, StatusPill, statusLine, Timeline, TimelineLegend, useChainClock } from "@/components/ui";
+import { RenewCard } from "@/components/RenewCard";
+import { SubCard as LiveCard } from "@/components/SubCard";
 
 const OPEN = new Set(["Active", "PastDue", "Lapsed"]);
 
@@ -27,15 +29,21 @@ export default function MePage() {
 
   if (!who) {
     return (
-      <main className="shell narrow">
-        <div className="stack">
-          <span className="eyebrow">My subscriptions</span>
-          <h1>Everything you pay for, in one place.</h1>
-          <p className="lead">See what renews when, whether your balance covers it, and cancel anything with one signature.</p>
-        </div>
-        <div className="row">
-          <ConnectButton.Custom>{({ openConnectModal }) => <button className="btn primary lg" onClick={openConnectModal}>Connect wallet</button>}</ConnectButton.Custom>
-          <Link className="btn lg" href="/me?address=0x5Cc0f945C90F7B3aAC0Db856622469766B918150" onClick={() => setViewing("0x5Cc0f945C90F7B3aAC0Db856622469766B918150")}>View the demo subscriber</Link>
+      <main className="shell">
+        <div className="split" style={{ alignItems: "center" }}>
+          <div className="stack-lg">
+            <span className="eyebrow">My Renew cards</span>
+            <h1>Everything you pay for, as cards you control.</h1>
+            <p className="lead">Each subscription is a card locked to one business: its price, how often, how many times. See what renews when, whether your balance covers it, and close any card with one signature.</p>
+            <div className="row">
+              <ConnectButton.Custom>{({ openConnectModal }) => <button className="btn primary lg" onClick={openConnectModal}>Connect wallet</button>}</ConnectButton.Custom>
+              <Link className="btn lg" href="/me?address=0x5Cc0f945C90F7B3aAC0Db856622469766B918150" onClick={() => setViewing("0x5Cc0f945C90F7B3aAC0Db856622469766B918150")}>View the demo subscriber</Link>
+            </div>
+          </div>
+          <div className="stage" style={{ position: "static" }}>
+            <RenewCard issuer="Quill" number="Sub #7" title="Quill Pro" amount="0.10" every="every 3 min · up to 12" pips={["paid", "paid", "recovered", "paid", "due", "future", "future", "future", "future", "future", "future", "future"]} footLeft="Next in 1:42" footRight="4 of 12 paid" />
+            <p className="say">A green bar is a paid period, a ringed one was paid after a retry, amber means it&apos;s due. Nothing outside these limits can ever be charged.</p>
+          </div>
         </div>
       </main>
     );
@@ -114,7 +122,7 @@ function Dashboard({ who, readOnly }: { who: Address; readOnly: boolean }) {
       ) : null}
 
       <section className="stack">
-        <h2>Running</h2>
+        <h2>Open cards</h2>
         {subs.isLoading ? <Empty>Loading…</Empty> : open.length ? open.map((s) => <SubCard key={s.id} s={s} readOnly={readOnly} onChange={refresh} />) : (
           <Empty>
             No subscriptions yet. <Link href="/pay/4">Try the 3-minute demo plan</Link> or <Link href="/try">take the live tour</Link>.
@@ -178,7 +186,9 @@ function SubCard({ s, readOnly, onChange }: { s: Subscription; readOnly: boolean
   const left = Math.max(0, sub.maxPeriods - Math.max(sub.paidThrough, k));
   const isOpen = OPEN.has(sub.status);
   return (
-    <div className="card stack">
+    <div className="card sub-row">
+      <LiveCard sub={sub} cells={d.data?.timeline} now={now} />
+      <div className="stack">
       <div className="row between" style={{ alignItems: "flex-start" }}>
         <div className="stack" style={{ gap: 4 }}>
           <div className="row"><h3>{sub.plan?.name ?? `Plan #${sub.planId}`}</h3><StatusPill status={sub.status} /></div>
@@ -207,6 +217,7 @@ function SubCard({ s, readOnly, onChange }: { s: Subscription; readOnly: boolean
         ) : null}
       </div>
       {d.data && sub.period < 3600 ? <TimelineLegend /> : null}
+      </div>
     </div>
   );
 }

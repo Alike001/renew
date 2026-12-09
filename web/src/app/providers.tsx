@@ -8,7 +8,7 @@ import { WagmiProvider } from "wagmi";
 import { chain } from "@/lib/env";
 import { wagmiConfig } from "@/lib/wagmi";
 
-const theme = { lightMode: lightTheme({ accentColor: "#0b57ff", borderRadius: "medium" }), darkMode: darkTheme({ accentColor: "#4d84ff", borderRadius: "medium" }) };
+const theme = { lightMode: lightTheme({ accentColor: "#0b8f5c", borderRadius: "large", fontStack: "system" }), darkMode: darkTheme({ accentColor: "#5ff0a8", accentColorForeground: "#04140c", borderRadius: "large", fontStack: "system" }) };
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } }));

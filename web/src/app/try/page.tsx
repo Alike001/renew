@@ -8,6 +8,8 @@ import { short, usd, when } from "@/lib/format";
 import { addrUrl } from "@/lib/format";
 import { ArrowIcon, BellIcon, BlockIcon, CheckIcon, ExternalIcon } from "@/components/Icons";
 import { Amount, Countdown, Proof, StatusPill, Timeline, TimelineLegend, useChainClock, useFresh } from "@/components/ui";
+import { RenewCard } from "@/components/RenewCard";
+import { SubCard } from "@/components/SubCard";
 
 interface TourStep {
   step: "funded" | "subscribed" | "topped_up" | "paid_now" | "cancelled" | "refused";
@@ -30,6 +32,17 @@ interface Tour {
 }
 
 const KEY = "renew:tour";
+
+/** What the card on the right is showing, at each step of the tour. */
+const CARD_SAY = [
+  "This card is a subscription: one business, one price, a set number of times. Start the tour and a real one is made for you on Aevum.",
+  "Signed and paid: the first green bar is period 1, paid in the same transaction that made the card. In a minute Renew charges period 2 by itself.",
+  "Period 2 renewed by itself. The wallet only held two payments, so period 3 is about to fail.",
+  "Period 3 failed, so its bar is amber: past due, access still on, and Renew retries. Top up to recover it.",
+  "Paid after a retry. The ringed bar is a recovered period: money a card would have lost. Now cancel.",
+  "Closed. The periods left can never be charged. Now try to charge it anyway.",
+  "Someone tried to charge the closed card. The contract refused, and no money moved.",
+];
 
 export default function TryPage() {
   const [id, setId] = useState<string | null>(null);
@@ -232,6 +245,18 @@ export default function TryPage() {
         </div>
 
         <aside className="stack" style={{ position: "sticky", top: 80 }}>
+          <div className="stage" style={{ position: "static" }}>
+            <div className="row between">
+              <span className="eyebrow">Your Renew card</span>
+              <span className="tiny muted">{s ? "live on Aevum" : "appears when you start"}</span>
+            </div>
+            {s ? (
+              <SubCard sub={s} cells={cells} now={now} stamp={refused ? { text: "Refused", tone: "bad", sub: "ChargeNotPossible" } : undefined} />
+            ) : (
+              <RenewCard issuer="Renew live tour" title="Tour plan" amount="0.05" every="every minute · up to 5" footLeft="Not started" footRight="0 of 5 paid" pips={["future", "future", "future", "future", "future"]} />
+            )}
+            <p className="say">{CARD_SAY[current]}</p>
+          </div>
           <div className="card stack">
             <div className="row between">
               <h3>The tour wallet</h3>

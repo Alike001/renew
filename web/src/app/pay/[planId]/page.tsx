@@ -6,13 +6,15 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useReadContract } from "wagmi";
-import { useApi, useConfig, type Plan, type SubDetail } from "@/lib/api";
+import { api, useApi, useConfig, type Plan, type SubDetail } from "@/lib/api";
 import { useRenew } from "@/lib/actions";
 import { chain, FAUCET_URL } from "@/lib/env";
 import { explain } from "@/lib/errors";
 import { planName, short, usd, when } from "@/lib/format";
 import { ArrowIcon, CheckIcon, ShieldIcon } from "@/components/Icons";
-import { Amount, ConsentCard, Proof, StatusPill, Timeline } from "@/components/ui";
+import { Amount, ConsentCard, Proof, useChainClock } from "@/components/ui";
+import { RenewCard } from "@/components/RenewCard";
+import { SubCard } from "@/components/SubCard";
 
 const CHOICES = [3, 6, 12];
 
@@ -42,6 +44,22 @@ export default function PayPage() {
     query: { enabled: !!cfg && !!renew.address, refetchInterval: 6000 },
   });
   const sub = useApi<SubDetail>(done?.subId ? `/v1/subscriptions/${done.subId}` : null, { refetchMs: 4000 });
+  const now = useChainClock(sub.data?.serverTime);
+  const starter = useApi<{ eligible: boolean; amount: string; message?: string }>(renew.address ? `/v1/starter/${renew.address}` : null);
+  const [gift, setGift] = useState<{ txHash: string } | null>(null);
+  async function claimStarter() {
+    setErr(null);
+    setBusy("Sending your starter balance…");
+    try {
+      const r = await api<{ txHash: string }>("/v1/starter", { method: "POST", body: { address: renew.address } });
+      setGift(r);
+      await balance.refetch();
+    } catch (e) {
+      setErr(explain(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   if (plan.error) {
     return (
@@ -100,6 +118,25 @@ export default function PayPage() {
                   ))}
                 </div>
               </div>
+              <div className="stage" style={{ position: "static" }}>
+                <div className="row between">
+                  <span className="eyebrow">{done ? "Your new Renew card" : "The card you're creating"}</span>
+                  <span className="tiny muted">{done ? "live on Aevum" : "locked to " + business}</span>
+                </div>
+                {done && sub.data ? (
+                  <SubCard sub={sub.data.subscription} cells={sub.data.timeline} now={now} />
+                ) : (
+                  <RenewCard
+                    issuer={business}
+                    title={planName(p)}
+                    amount={usd(p.price)}
+                    every={`every ${p.periodText} · up to ${periods}`}
+                    pips={Array.from({ length: periods }, () => "future" as const)}
+                    footLeft={`At most ${usd(price * BigInt(periods))} tUSD8 in total`}
+                    footRight="Close it any time"
+                  />
+                )}
+              </div>
               <ConsentCard business={business} plan={planName(p)} price={p.price} periodText={p.periodText} graceText={p.graceText} periods={periods} signed={!!done} />
             </>
           ) : null}
@@ -110,16 +147,11 @@ export default function PayPage() {
             <div className="stack">
               <div className="row"><span className="event-icon good"><CheckIcon /></span><h2>You&apos;re subscribed.</h2></div>
               <p className="muted">The first payment is done. Renew collects the next one by itself, on time, and tells you before it does.</p>
-              {sub.data ? (
-                <div className="stack" style={{ gap: 10 }}>
-                  <div className="row between"><StatusPill status={sub.data.subscription.status} /><span className="small muted">Next renewal {when(sub.data.subscription.nextChargeAt)}</span></div>
-                  <Timeline cells={sub.data.timeline} />
-                </div>
-              ) : null}
+              {sub.data ? <span className="small muted">Next renewal {when(sub.data.subscription.nextChargeAt)}</span> : null}
               <Proof tx={done.txHash} label="See the subscription on chain" />
               <div className="row">
                 {returnTo ? <a className="btn primary" href={returnTo}>Continue to {business} <ArrowIcon /></a> : null}
-                <Link className={`btn${returnTo ? "" : " primary"}`} href="/me">Manage in My subscriptions</Link>
+                <Link className={`btn${returnTo ? "" : " primary"}`} href="/me">See it in My cards</Link>
               </div>
             </div>
           ) : (
@@ -152,13 +184,21 @@ export default function PayPage() {
                   {bal !== undefined ? (
                     <div className="row between small"><span className="muted">Your balance</span><span className="num">{usd(bal)} tUSD8</span></div>
                   ) : null}
-                  {short_ ? (
+                  {short_ && starter.data?.eligible ? (
+                    <div className="note info">
+                      <div className="stack" style={{ gap: 8 }}>
+                        <span>You need <b>{usd(price)} tUSD8</b> for the first payment. Your first one is on us: Renew sends this wallet <b>{usd(starter.data.amount)} tUSD8</b>, once, so you can try it now.</span>
+                        <button className="btn primary sm" onClick={claimStarter} disabled={!!busy} style={{ alignSelf: "flex-start" }}>Send me {usd(starter.data.amount)} tUSD8</button>
+                      </div>
+                    </div>
+                  ) : short_ ? (
                     <div className="note warn">
                       <div>
-                        You need <b>{usd(price)} tUSD8</b> for the first payment and have <b>{usd(bal ?? 0n)}</b>. Get free test tUSD8 from the <a href={FAUCET_URL} target="_blank" rel="noreferrer">QDay faucet</a>, then come back.
+                        You need <b>{usd(price)} tUSD8</b> for the first payment and have <b>{usd(bal ?? 0n)}</b>. {starter.data?.message ? `${starter.data.message} ` : ""}Get test tUSD8 from the <a href={FAUCET_URL} target="_blank" rel="noreferrer">QDay faucet</a>, then come back.
                       </div>
                     </div>
                   ) : null}
+                  {gift ? <div className="note good"><div>Starter balance sent. <Proof tx={gift.txHash} label="See it on chain" /></div></div> : null}
                   <button className="btn primary lg block" onClick={subscribe} disabled={!!busy || !p || !p.active || short_}>
                     {busy ? <><span className="spinner" /> Waiting for your wallet…</> : renew.onChain ? "Subscribe" : "Switch to Aevum and subscribe"}
                   </button>

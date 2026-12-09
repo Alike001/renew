@@ -13,6 +13,7 @@ import { explain } from "@/lib/errors";
 import { addrUrl, short, txUrl, usd, when } from "@/lib/format";
 import { BlockIcon, BotIcon, CheckIcon, ShieldIcon } from "@/components/Icons";
 import { ActionButton, Code, Empty, Proof, StatusPill } from "@/components/ui";
+import { RenewCard } from "@/components/RenewCard";
 
 interface AgentAccount {
   account: string;
@@ -262,7 +263,21 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
           <span className="amount" style={{ fontSize: 24 }}>{usd(a.balance)}<span className="unit">tUSD8</span></span>
         </div>
       </div>
-      <PolicyCard p={a.policy} />
+      <div className="sub-row" style={{ gridTemplateColumns: "320px minmax(0,1fr)" }}>
+        <RenewCard
+          variant="agent"
+          issuer="Agent account"
+          number={short(a.account)}
+          title={`Agent ${short(a.policy.agent)}`}
+          amount={usd(a.balance)}
+          every={`balance · max ${usd(a.policy.maxPrice)} a period`}
+          stamp={a.policy.revoked ? { text: "Revoked", tone: "bad", sub: "the agent can't sign" } : null}
+          closed={a.policy.revoked}
+          footLeft={`${a.policy.maxSubscriptions} subscriptions max · ${a.policy.maxPeriods} periods`}
+          footRight={`until ${when(a.policy.expiresAt)}`}
+        />
+        <PolicyCard p={a.policy} />
+      </div>
       <div className="row">
         <ActionButton className="btn sm primary" run={() => renew.fundAgent(a.account as Address, 1_000_000n)} onDone={onChange} pendingLabel="Sign to fund…">Fund 1 tUSD8 (no gas)</ActionButton>
         {!a.policy.revoked ? (

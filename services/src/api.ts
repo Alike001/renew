@@ -34,6 +34,7 @@ import {
 } from "./relayer";
 import { tick } from "./tick";
 import { startTour, tourAttack, tourCancel, tourState, tourTopUp } from "./tour";
+import { giveStarter, starterCheck } from "./starter";
 import { deliverDue, enqueueWebhook, randomSecret } from "./webhooks";
 import { isLang, LANG_NAMES, LANGS } from "./wording";
 
@@ -617,6 +618,15 @@ app.get("/v1/tour/:id", async (c) => c.json(await tourState(ctxOf(c.env), c.req.
 app.post("/v1/tour/:id/top-up", async (c) => c.json(await tourTopUp(ctxOf(c.env), c.req.param("id"))));
 app.post("/v1/tour/:id/cancel", async (c) => c.json(await tourCancel(ctxOf(c.env), c.req.param("id"))));
 app.post("/v1/tour/:id/charge-anyway", async (c) => c.json(await tourAttack(ctxOf(c.env), c.req.param("id"))));
+
+// ---------- starter balance: a first payment for a wallet with no tUSD8 ----------
+app.get("/v1/starter/:address", async (c) => c.json(await starterCheck(ctxOf(c.env), c.req.param("address"), ip(c))));
+app.post("/v1/starter", async (c) => {
+  const ctx = ctxOf(c.env);
+  await rateLimit(ctx, `starter:${ip(c)}`, 3);
+  const body = await c.req.json<{ address: string }>();
+  return c.json(await giveStarter(ctx, body.address, ip(c)));
+});
 
 app.post("/v1/relay/charge", async (c) => {
   const ctx = ctxOf(c.env);
