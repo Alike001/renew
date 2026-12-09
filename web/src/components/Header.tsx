@@ -8,7 +8,7 @@ import { GitHubIcon, Logo } from "./Icons";
 
 const links = [
   { href: "/try", label: "Try it free", cls: "try" },
-  { href: "/me", label: "My cards" },
+  { href: "/me", label: "My subscriptions" },
   { href: "/merchant", label: "For business" },
   { href: "/agents", label: "AI agents" },
   { href: "/proof", label: "Proof" },
@@ -45,12 +45,12 @@ export function Footer() {
         <div className="cols">
           <div>
             <Link href="/" className="brand"><Logo size={26} /> Renew</Link>
-            <p style={{ maxWidth: 300 }}>A card on file for stablecoins. Subscriptions that renew by themselves, warn you first, and stop the moment you say so. Enforced on QDay Aevum.</p>
+            <p style={{ maxWidth: 300 }}>Recurring billing in stablecoins, with no card in the middle. Subscriptions renew by themselves, warn first, and stop the moment the customer says so. Enforced on QDay Aevum.</p>
           </div>
           <div>
             <h4>Use</h4>
             <Link href="/try">Try it free, no wallet</Link>
-            <Link href="/me">My Renew cards</Link>
+            <Link href="/me">My subscriptions</Link>
             <Link href="/demo/writer">Quill, a demo app</Link>
           </div>
           <div>

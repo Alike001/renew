@@ -120,7 +120,7 @@ export default function PayPage() {
               </div>
               <div className="stage" style={{ position: "static" }}>
                 <div className="row between">
-                  <span className="eyebrow">{done ? "Your new Renew card" : "The card you're creating"}</span>
+                  <span className="eyebrow">{done ? "Your new subscription" : "What you're agreeing to"}</span>
                   <span className="tiny muted">{done ? "live on Aevum" : "locked to " + business}</span>
                 </div>
                 {done && sub.data ? (
@@ -151,7 +151,7 @@ export default function PayPage() {
               <Proof tx={done.txHash} label="See the subscription on chain" />
               <div className="row">
                 {returnTo ? <a className="btn primary" href={returnTo}>Continue to {business} <ArrowIcon /></a> : null}
-                <Link className={`btn${returnTo ? "" : " primary"}`} href="/me">See it in My cards</Link>
+                <Link className={`btn${returnTo ? "" : " primary"}`} href="/me">See it in My subscriptions</Link>
               </div>
             </div>
           ) : (

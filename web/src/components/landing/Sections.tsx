@@ -21,7 +21,7 @@ export function Doors() {
           <div className="stack">
             <h2>One mandate. Three people who need it.</h2>
           </div>
-          <p>Subscribers get a card they control. Businesses get revenue that renews and recovers. AI agents get a budget they can&apos;t break.</p>
+          <p>Subscribers get limits they control. Businesses get revenue that renews and recovers. AI agents get a budget they can&apos;t break.</p>
         </div>
         <div className="tabs" role="tablist" aria-label="Who it's for">
           <button role="tab" aria-selected={door === "you"} onClick={() => setDoor("you")}>I pay for subscriptions</button>
@@ -38,15 +38,15 @@ function YouDoor() {
   return (
     <div className="door-grid fade-up">
       <div className="stack-lg">
-        <h3 style={{ fontSize: 26 }}>Every subscription is a card you control.</h3>
+        <h3 style={{ fontSize: 26 }}>Every subscription has limits you set and can read.</h3>
         <ul className="ticks">
-          <li><Tick /><span>See the price, how often, and how many times it can renew, on one card.</span></li>
+          <li><Tick /><span>See the price, how often, and how many times it can renew, in one view.</span></li>
           <li><Tick /><span>A money calendar shows what renews when, and warns you if your balance won&apos;t cover it.</span></li>
-          <li><Tick /><span>Notices in English, Pidgin, Yoruba, Hausa and French, before and after every renewal.</span></li>
-          <li><Tick /><span>Close one card, or revoke every approval at once. One signature, no gas.</span></li>
+          <li><Tick /><span>Notices before and after every renewal, in the language you pick: English, Pidgin, Yoruba, Hausa or French.</span></li>
+          <li><Tick /><span>Close one subscription, or revoke every approval at once. One signature, no gas.</span></li>
         </ul>
         <div className="row">
-          <Link className="btn primary" href="/me">Open my cards <ArrowIcon /></Link>
+          <Link className="btn primary" href="/me">Open my subscriptions <ArrowIcon /></Link>
           <Link className="btn" href="/demo/writer">Try Quill, a demo app</Link>
         </div>
       </div>
@@ -111,7 +111,7 @@ function AgentDoor() {
   return (
     <div className="door-grid fade-up">
       <div className="stack-lg">
-        <h3 style={{ fontSize: 26 }}>A prepaid card for your AI, with rules it can&apos;t break.</h3>
+        <h3 style={{ fontSize: 26 }}>A prepaid budget for your AI, with rules it can&apos;t break.</h3>
         <ul className="ticks">
           <li><Tick /><span>Give an agent its own account: a balance, a top price, how many periods, how many subscriptions, an expiry.</span></li>
           <li><Tick /><span>The account checks its rules itself (ERC-1271) on every signature. A prompt injection can&apos;t talk it past them.</span></li>
@@ -209,18 +209,45 @@ export function BuiltOn() {
             </a>
           ))}
         </div>
+        <div className="fit">
+          <div className="fit-head">
+            <h3>Built ahead of QDay&apos;s own payment plan.</h3>
+            <p>
+              QDay&apos;s <a href={ROADMAP} target="_blank" rel="noreferrer">payment roadmap</a> lists the pieces of its Phase 1.5 network, due on mainnet in Q1 2027. Renew
+              already runs three of them on Aevum, ready to move onto the official SDK, paymaster and session keys as they ship.
+            </p>
+          </div>
+          <table className="fit-table">
+            <thead><tr><th>QDay plans</th><th>Renew runs today</th></tr></thead>
+            <tbody>
+              {FIT.map(([a, q, r]) => (
+                <tr key={a}><td><b>{a}</b><span>{q}</span></td><td>{r}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   );
 }
 
+const ROADMAP = "https://github.com/qday-io/qday-wiki/blob/main/guide/handbook/roadmap/payment-roadmap/index.md";
+const FIT: [string, string, string][] = [
+  ["Subscription", "Recurring pay with limits per period", "Signed mandates with price, period and a period limit, enforced by the contract, with failure records, grace and recovery"],
+  ["Webhooks", "Signed notifications when a payment lands", "HMAC-signed charge and subscription events, retried with backoff, with a delivery log"],
+  ["Agent payment", "Max per payment, allowlisted payees, expiry", "Agent accounts that check top price, periods, subscription count and expiry on every signature"],
+  ["Native PQC accounts", "Same payment APIs on quantum-safe accounts", "Mandates are verified through ERC-1271, so a post-quantum account works with Renew unchanged"],
+];
+
 const FAQ = [
+  ["Is Renew a card?", "No. Renew issues no card numbers and needs none. It is recurring billing a business adds, like a payment link: the customer signs one capped approval from their own stablecoin wallet, and the contract charges each period. Nothing sits in between that a card partner could switch off."],
   ["Where do I get stablecoins?", "In Nigeria, people buy USDT or USDC with naira by bank transfer on a local exchange (two, Quidax and Busha, hold provisional SEC licences), then send them to their own wallet. To try Renew you need none of that: it runs on Aevum testnet, and a new wallet gets 0.20 tUSD8 free to start."],
-  ["Can I pay ChatGPT or Netflix with Renew today?", "Not directly: a business has to accept Renew, the way a shop has to accept a card. That's why half of Renew is for businesses: a pay link, a two-line button, webhooks and a dashboard. The first to switch will be the ones losing customers like Ali every renewal day."],
+  ["Can I pay ChatGPT or Netflix with Renew today?", "Not today. Renew is billing a business adds, like a payment link, so the business chooses to take it. That is on purpose: a card bolted on from the outside depends on a card partner who can switch it off, as five Nigerian card apps learned in July 2022. Renew starts with the businesses that already lose customers on renewal day, such as African SaaS, creators, schools and agencies, and gives them a pay link, a two-line button, webhooks and a dashboard."],
   ["Is this real money?", "Not yet. Renew runs on QDay Aevum testnet with tUSD8 test tokens, so you can try everything for free. Mainnet follows when Aevum launches it."],
   ["Can a business take more than I agreed?", "No. The price, the period and the number of periods are in your signature, and the contract checks every charge against them. A business can pause a plan or end your subscription, never raise the price."],
   ["What happens if my balance is short?", "You get a warning before the renewal. If it still fails, the failure is recorded on chain, your access stays on through a grace window, and Renew retries. Top up and it's paid. If the window passes, that period is skipped, never charged later."],
   ["How do I cancel?", "Tap Cancel and sign. Renew relays it for free. From that block on, the contract refuses every charge. You can also revoke every approval at once."],
+  ["What language are notices in?", "English by default. Each subscriber can pick Nigerian Pidgin, Yoruba, Hausa or French in My subscriptions with one signature, no gas, and every notice after that, in the app and on Telegram, uses it. Amounts, dates and links are checked against the English facts before a translation is sent."],
   ["Do I need a wallet or gas?", "To try it, no: the live tour makes a throwaway wallet for you. To subscribe, any EVM wallet with tUSD8. You never need tQDAY for gas: Renew's relayer pays it."],
   ["What does it cost?", "Nothing for subscribers. Businesses pay a 0.5% fee on each charge on testnet, taken on chain and shown on every charge. The contract caps the fee at 5%."],
   ["Can an AI agent spend my money?", "Only from its own account, only inside the rules you set: top price, number of periods, number of subscriptions, approved businesses, expiry. The account enforces them, and you can revoke the agent instantly."],

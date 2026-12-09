@@ -14,18 +14,18 @@ A card fails silently. Renew tells you first.
 | Skipped | A grace window closed unpaid |
 | Cancelled, Ended | The subscription closed |
 
-Every notice links its transaction. They appear in **My cards**, and on Telegram if you link it.
+Every notice links its transaction. They appear in **My subscriptions**, and on Telegram if you link it.
 
 ## Five languages
 
-English, Nigerian Pidgin, Yoruba, Hausa and French. Pick yours in My cards.
+English, Nigerian Pidgin, Yoruba, Hausa and French. Every notice starts in English; pick another language in My subscriptions and new notices use it.
 
 The amounts, dates and plan names always come from the chain and a fixed template. For languages other than English, a free model on Cloudflare Workers AI may rewrite the wording so it reads naturally. Renew checks that every amount and date survived the rewrite exactly; if anything is missing or changed, it sends the template instead.
 
 ## Telegram
 
-1. Open [My cards](/me) and connect your wallet.
+1. Open [My subscriptions](/me) and connect your wallet.
 2. Tap **Get reminders on Telegram** and sign once. This proves the wallet is yours.
 3. Telegram opens [@renew_aevum_bot](https://t.me/renew_aevum_bot). Press **Start**.
 
-From then on the bot sends every notice, with a **Top up and pay now** button when you're short. Send `/cards` to see your subscriptions and when they renew. One chat follows one wallet; linking another wallet moves it.
+From then on the bot sends every notice, with a **Top up and pay now** button when you're short. Send `/subs` to see your subscriptions and when they renew. One chat follows one wallet; linking another wallet moves it.

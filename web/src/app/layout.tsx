@@ -11,10 +11,10 @@ const plex = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], 
 export const metadata: Metadata = {
   metadataBase: new URL("https://renew.iamalikex.tech"),
   title: { default: "Renew: subscriptions in stablecoins", template: "%s · Renew" },
-  description: "Your naira card got declined. Your subscription doesn't have to. Pay for subscriptions with the stablecoin dollars you already hold: Renew renews by itself, warns you first, cancels in one tap, and can never take more than you agreed. On QDay Aevum.",
+  description: "Subscriptions that don't need a card. Renew lets businesses bill customers monthly in dollar stablecoins: one capped signature, renews by itself, warns first, cancels in one tap, and can never take more than agreed. On QDay Aevum.",
   openGraph: {
     title: "Renew: subscriptions in stablecoins",
-    description: "A card on file for stablecoins. Renews by itself, cancels in one tap, enforced on chain. Built on QDay Aevum.",
+    description: "Subscriptions that don't need a card. Recurring billing in stablecoins, enforced on chain. Built on QDay Aevum.",
     url: "https://renew.iamalikex.tech",
     siteName: "Renew",
   },

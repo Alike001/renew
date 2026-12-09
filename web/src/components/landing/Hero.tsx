@@ -42,18 +42,18 @@ export function Hero() {
     <section className="hero3">
       <div className="shell hero3-grid">
         <div className="hero3-copy">
+          <p className="hero3-kicker">Recurring billing in stablecoins · live on QDay Aevum</p>
           <h1>
-            Your naira card <s>declined</s> it.
-            <br />
-            Renew didn&apos;t.
+            Subscriptions that don&apos;t need a card.
           </h1>
           <p className="lead">
-            Pay for the tools and services you use with the dollars you already hold as stablecoins. Sign once. Renew charges each period by itself, messages you before
-            you run short, and stops the moment you cancel. The contract never lets a business take more than you agreed.
+            Renew is not a card. It lets a business bill its customers every month in dollar stablecoins. The customer signs one capped approval from their own wallet,
+            and the contract charges each period, warns them before they run short, retries, and stops the moment they cancel. No card number, no card partner, no
+            FX limit to hit.
           </p>
           <div className="row">
-            <Link className="btn primary lg" href="/try">Try it free, no wallet <ArrowIcon /></Link>
-            <Link className="btn lg" href={`/pay/${live}`}>Subscribe with my wallet</Link>
+            <Link className="btn primary lg" href="/try">Try it as a customer, no wallet <ArrowIcon /></Link>
+            <Link className="btn lg" href="/merchant">Bill my customers</Link>
           </div>
           <p className="hero3-meta">
             {last ? (

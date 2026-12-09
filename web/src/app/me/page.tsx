@@ -32,9 +32,9 @@ export default function MePage() {
       <main className="shell">
         <div className="split" style={{ alignItems: "center" }}>
           <div className="stack-lg">
-            <span className="eyebrow">My Renew cards</span>
-            <h1>Everything you pay for, as cards you control.</h1>
-            <p className="lead">Each subscription is a card locked to one business: its price, how often, how many times. See what renews when, whether your balance covers it, and close any card with one signature.</p>
+            <span className="eyebrow">My subscriptions</span>
+            <h1>Everything you pay for, in one place you control.</h1>
+            <p className="lead">Each subscription is locked to one business: its price, how often, how many times. See what renews when, whether your balance covers it, and close any of them with one signature.</p>
             <div className="row">
               <ConnectButton.Custom>{({ openConnectModal }) => <button className="btn primary lg" onClick={openConnectModal}>Connect wallet</button>}</ConnectButton.Custom>
               <Link className="btn lg" href="/me?address=0x5Cc0f945C90F7B3aAC0Db856622469766B918150" onClick={() => setViewing("0x5Cc0f945C90F7B3aAC0Db856622469766B918150")}>View the demo subscriber</Link>
@@ -122,7 +122,7 @@ function Dashboard({ who, readOnly }: { who: Address; readOnly: boolean }) {
       ) : null}
 
       <section className="stack">
-        <h2>Open cards</h2>
+        <h2>Open subscriptions</h2>
         {subs.isLoading ? <Empty>Loading…</Empty> : open.length ? open.map((s) => <SubCard key={s.id} s={s} readOnly={readOnly} onChange={refresh} />) : (
           <Empty>
             No subscriptions yet. <Link href="/pay/4">Try the 3-minute demo plan</Link> or <Link href="/try">take the live tour</Link>.

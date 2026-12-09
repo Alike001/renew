@@ -8,8 +8,8 @@ import { isAddress, parseUnits, type Address } from "viem";
 import { useAccount, usePublicClient, useSignMessage, useWriteContract } from "wagmi";
 import { api, useApi, useConfig, type ActivityEvent, type Plan, type Subscription } from "@/lib/api";
 import { chain, FAUCET_URL } from "@/lib/env";
-import { relative, short, usd, when } from "@/lib/format";
-import { ActionButton, Code, ConsentCard, CopyButton, describe, Empty, Proof, StatusPill } from "@/components/ui";
+import { relative, short, txUrl, usd, when } from "@/lib/format";
+import { ActionButton, Code, ConsentCard, CopyButton, Empty, Proof, reasonText, StatusPill } from "@/components/ui";
 
 interface MStats {
   monthlyRecurringRevenue: string;
@@ -41,10 +41,9 @@ export default function MerchantPage() {
       <main className="shell narrow">
         <div className="stack">
           <span className="eyebrow">For business</span>
-          <h1>Get paid every month, from anywhere.</h1>
+          <h1>Bill customers every month, even when their cards fail.</h1>
           <p className="lead">
-            Create a plan, share a link, and Renew collects every renewal for you in tUSD8. Your customers don&apos;t need a card that works in your country. You get signed webhooks,
-            an API, and a dashboard that shows the revenue retries saved.
+            Create a plan, share a pay link, and Renew collects every renewal for you in tUSD8, straight into your wallet. Your customers pay from their own stablecoin wallet, so there is no card to decline and no card partner to switch it off. You get signed webhooks, an API, and a dashboard that shows the revenue retries saved.
           </p>
         </div>
         <div className="row">
@@ -57,108 +56,306 @@ export default function MerchantPage() {
   return <Dashboard who={who} own={!!address && address.toLowerCase() === who.toLowerCase()} />;
 }
 
+type Tab = "overview" | "payments" | "subscribers" | "plans" | "developers";
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: "overview", label: "Overview", icon: "M3 11 12 4l9 7v9h-6v-6H9v6H3z" },
+  { id: "payments", label: "Payments", icon: "M7 7h13l-3-3M17 17H4l3 3" },
+  { id: "subscribers", label: "Subscribers", icon: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 3a4 4 0 0 1 0 8M22 21c0-3-1.5-5-4-5.6" },
+  { id: "plans", label: "Plans", icon: "M4 5h16v14H4zM4 10h16M9 15h3" },
+  { id: "developers", label: "Developers", icon: "M8 7l-5 5 5 5M16 7l5 5-5 5" },
+];
+
+interface Payment {
+  key: string;
+  kind: "first" | "renewed" | "recovered" | "failed" | "failedLater" | "failedDone" | "cancelled" | "ended" | "subscribed";
+  e: ActivityEvent;
+  plan?: string;
+}
+
+/** Turns the contract's events into a payments ledger: a charge that follows a failure for the same period is a recovery. */
+function ledger(events: ActivityEvent[], subs: Subscription[], names: Map<number, string>): Payment[] {
+  const failed = new Set(events.filter((e) => e.name === "ChargeFailed").map((e) => `${e.sub_id}:${e.period_index}`));
+  const paid = new Set(events.filter((e) => e.name === "Charged").map((e) => `${e.sub_id}:${e.period_index}`));
+  const bySub = new Map(subs.map((x) => [x.id, x]));
+  const out: Payment[] = [];
+  for (const e of events) {
+    const k = `${e.tx_hash}-${e.log_index}`;
+    const sub = e.sub_id != null ? bySub.get(e.sub_id) : undefined;
+    const plan = (e.plan_id != null ? names.get(e.plan_id) : undefined) ?? sub?.plan?.name ?? (sub ? names.get(sub.planId) : undefined);
+    const ev = { ...e, subscriber: e.subscriber ?? sub?.subscriber ?? null };
+    const pk = `${e.sub_id}:${e.period_index}`;
+    if (e.name === "Charged") out.push({ key: k, e: ev, plan, kind: e.period_index === 0 ? "first" : failed.has(pk) ? "recovered" : "renewed" });
+    else if (e.name === "ChargeFailed") out.push({ key: k, e: ev, plan, kind: paid.has(pk) ? "failedLater" : sub?.status === "PastDue" ? "failed" : "failedDone" });
+    else if (e.name === "Cancelled") out.push({ key: k, e: ev, plan, kind: "cancelled" });
+    else if (e.name === "EndedByMerchant") out.push({ key: k, e: ev, plan, kind: "ended" });
+  }
+  return out;
+}
+
+const KIND: Record<Payment["kind"], { label: string; tone: string; sign: string }> = {
+  first: { label: "First payment", tone: "good", sign: "+" },
+  renewed: { label: "Renewed by itself", tone: "good", sign: "+" },
+  recovered: { label: "Recovered by retry", tone: "rec", sign: "+" },
+  failed: { label: "Failed, retrying", tone: "warn", sign: "" },
+  failedLater: { label: "Failed, recovered later", tone: "warn", sign: "" },
+  failedDone: { label: "Failed, period skipped", tone: "slate", sign: "" },
+  cancelled: { label: "Cancelled by customer", tone: "slate", sign: "" },
+  ended: { label: "Ended by you", tone: "slate", sign: "" },
+  subscribed: { label: "Subscribed", tone: "good", sign: "" },
+};
+
 function Dashboard({ who, own }: { who: Address; own: boolean }) {
   const stats = useApi<MStats>(`/v1/merchants/${who}/stats`, { refetchMs: 10000 });
   const plans = useApi<{ plans: Plan[] }>(`/v1/plans?merchant=${who}`, { refetchMs: 15000 });
   const subs = useApi<{ subscriptions: Subscription[] }>(`/v1/subscriptions?merchant=${who}`, { refetchMs: 10000 });
-  const activity = useApi<{ events: ActivityEvent[] }>(`/v1/activity?merchant=${who}&limit=30`, { refetchMs: 6000 });
+  const activity = useApi<{ events: ActivityEvent[] }>(`/v1/activity?merchant=${who}&limit=200`, { refetchMs: 6000 });
+  const [tab, setTab] = useState<Tab>("overview");
+  useEffect(() => {
+    const h = window.location.hash.slice(1) as Tab;
+    if (TABS.some((t) => t.id === h)) setTab(h);
+  }, []);
+  const go = (t: Tab) => {
+    setTab(t);
+    history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${t}`);
+  };
   const names = new Map((plans.data?.plans ?? []).map((p) => [p.id, p.metadata.name ?? `plan #${p.id}`]));
   const s = stats.data;
   const now = Math.floor(Date.now() / 1000);
   const churned = (s?.subscribers.Cancelled ?? 0) + (s?.subscribers.Ended ?? 0);
+  const pays = ledger(activity.data?.events ?? [], subs.data?.subscriptions ?? [], names);
+  const business = plans.data?.plans[0]?.metadata.business ?? "Your business";
+  const firstPlan = plans.data?.plans.find((p) => p.active) ?? plans.data?.plans[0];
 
   return (
-    <main className="shell">
-      <section className="row between" style={{ alignItems: "flex-end" }}>
-        <div className="stack" style={{ gap: 6 }}>
-          <span className="eyebrow">Business dashboard</span>
-          <h1 style={{ fontSize: "clamp(28px,4vw,40px)" }}>{plans.data?.plans[0]?.metadata.business ?? "Your business"}</h1>
-          <span className="small muted mono">{who}</span>
+    <main className="app">
+      <aside className="app-side" aria-label="Dashboard sections">
+        <div className="app-biz">
+          <span className="app-biz-av">{business.slice(0, 1)}</span>
+          <span><b>{business}</b><small className="mono">{short(who)}</small></span>
         </div>
-        {!own ? <span className="pill slate">Viewing only</span> : null}
-      </section>
+        <nav>
+          {TABS.map((t) => (
+            <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => go(t.id)} aria-current={tab === t.id ? "page" : undefined}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={t.icon} /></svg>
+              {t.label}
+              {t.id === "payments" && pays.some((x) => x.kind === "failed") ? <i className="app-dot" /> : null}
+            </button>
+          ))}
+        </nav>
+        <p className="app-side-note">Every number here is counted from the contract&apos;s events on QDay Aevum. Payouts land in this wallet the moment a charge clears.</p>
+      </aside>
 
-      <section className="grid-4">
-        <div className="card kpi"><span className="label">Monthly recurring revenue</span><span className="value">{s ? usd(s.monthlyRecurringRevenue) : "—"}</span><span className="hint">tUSD8, normalised to 30 days</span></div>
-        <div className="card kpi"><span className="label">Paying subscribers</span><span className="value">{s?.open ?? "—"}</span><span className="hint">{s?.subscribers.PastDue ?? 0} past due · {churned} churned</span></div>
-        <div className="card kpi"><span className="label">Collected</span><span className="value">{s ? usd(s.collected) : "—"}</span><span className="hint">{s?.payments ?? 0} payments · {s?.renewals ?? 0} automatic renewals</span></div>
-        <div className="card kpi" style={{ borderColor: "var(--good-line)" }}><span className="label">Recovered by retries</span><span className="value" style={{ color: "var(--good)" }}>{s ? usd(s.recovered) : "—"}</span><span className="hint">{s?.recoveredCount ?? 0} payments a card would have lost</span></div>
-      </section>
-
-      {s ? <Bars series={s.series} /> : null}
-
-      <section className="split">
-        <div className="stack">
-          <div className="row between"><h2>Subscribers</h2><span className="small muted">{subs.data?.subscriptions.length ?? 0} total</span></div>
-          {subs.data?.subscriptions.length ? (
-            <div className="card table-wrap" style={{ padding: 6 }}>
-              <table className="table">
-                <thead><tr><th>Subscriber</th><th>Plan</th><th>Status</th><th>Paid</th><th>Next</th>{own ? <th /> : null}</tr></thead>
-                <tbody>
-                  {subs.data.subscriptions.slice(0, 50).map((x) => (
-                    <tr key={x.id}>
-                      <td className="mono small"><Link href={`/me?address=${x.subscriber}`}>{short(x.subscriber)}</Link></td>
-                      <td className="small">{x.plan?.name ?? `#${x.planId}`}</td>
-                      <td><StatusPill status={x.status} /></td>
-                      <td className="num small">{x.paidThrough}/{x.maxPeriods}</td>
-                      <td className="small muted">{x.nextChargeAt ? relative(x.nextChargeAt, now) : "—"}</td>
-                      {own ? <td>{["Active", "PastDue", "Lapsed"].includes(x.status) ? <EndButton subId={x.id} onDone={() => subs.refetch()} /> : null}</td> : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Empty>No subscribers yet. Share a plan&apos;s checkout link to get the first one.</Empty>
-          )}
-        </div>
-        <div className="stack">
-          <h2>Activity</h2>
-          <div className="card list" style={{ maxHeight: 520, overflowY: "auto", padding: "6px 18px" }}>
-            {(activity.data?.events ?? []).map((e) => {
-              const d = describe(e, names);
-              return (
-                <div key={`${e.tx_hash}-${e.log_index}`} className="row" style={{ flexWrap: "nowrap" }}>
-                  <span className={`event-icon ${d.tone}`}>{d.icon}</span>
-                  <span className="small" style={{ flex: 1 }}>{d.text}</span>
-                  <span className="tiny faint" style={{ whiteSpace: "nowrap" }}>{relative(e.ts, now)}</span>
-                  <Proof tx={e.tx_hash} label="" />
-                </div>
-              );
-            })}
-            {!activity.data?.events.length ? <span className="small muted">Charges, failures, recoveries and cancellations appear here as they happen.</span> : null}
+      <div className="app-main">
+        <header className="app-top">
+          <div>
+            <h1>{TABS.find((t) => t.id === tab)?.label}</h1>
+            <p>{tab === "overview" ? "Revenue that renews by itself, and what retries won back." : tab === "payments" ? "Every charge, failure and recovery, each with its transaction." : tab === "subscribers" ? "Who pays you, how far along they are, and when they renew next." : tab === "plans" ? "What you sell. Share a link or drop in a two-line button." : "Webhooks, API keys and the code to gate a feature."}</p>
           </div>
-        </div>
-      </section>
+          <div className="row">
+            {!own ? <span className="pill slate">Viewing only</span> : null}
+            {firstPlan ? <CopyButton text={`${typeof window === "undefined" ? "" : window.location.origin}/pay/${firstPlan.id}`} label="Copy pay link" /> : null}
+            {own ? <button className="btn sm primary" onClick={() => go("plans")}>New plan</button> : null}
+          </div>
+        </header>
 
-      <section className="stack">
-        <h2>Plans</h2>
-        <div className="grid-2">
-          {(plans.data?.plans ?? []).map((p) => <PlanCard key={p.id} p={p} own={own} onChange={() => plans.refetch()} />)}
-          {own ? <CreatePlan onCreated={() => plans.refetch()} /> : null}
-        </div>
-      </section>
+        {tab === "overview" ? (
+          <>
+            <section className="app-kpis">
+              <Kpi label="Monthly recurring revenue" value={s ? usd(s.monthlyRecurringRevenue) : "–"} unit="tUSD8" hint="normalised to 30 days" />
+              <Kpi label="Paying subscribers" value={s ? String(s.open) : "–"} hint={`${s?.subscribers.PastDue ?? 0} past due · ${churned} churned`} />
+              <Kpi label="Collected" value={s ? usd(s.collected) : "–"} unit="tUSD8" hint={`${s?.payments ?? 0} payments · ${s?.renewals ?? 0} renewed by themselves`} />
+              <Kpi label="Recovered by retries" value={s ? usd(s.recovered) : "–"} unit="tUSD8" hint={`${s?.recoveredCount ?? 0} payments a declined card would have lost`} tone="good" />
+            </section>
+            <section className="app-row">
+              <div className="panel">
+                <div className="panel-h"><h3>Collected, last 14 days</h3><span className="small muted">tUSD8 after the 0.5% fee</span></div>
+                {s ? <Area series={s.series} /> : <div className="area-empty" />}
+              </div>
+              <div className="panel">
+                <div className="panel-h"><h3>Recent payments</h3><button className="link-btn" onClick={() => go("payments")}>See all</button></div>
+                <PayList pays={pays.slice(0, 6)} names={names} now={now} />
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel-h"><h3>Subscribers by status</h3><button className="link-btn" onClick={() => go("subscribers")}>See all</button></div>
+              <StatusBar counts={s?.subscribers ?? {}} />
+            </section>
+          </>
+        ) : null}
 
-      {own ? <Developers who={who} plans={plans.data?.plans ?? []} /> : null}
+        {tab === "payments" ? <Payments pays={pays} names={names} now={now} /> : null}
+
+        {tab === "subscribers" ? (
+          <section className="panel">
+            {subs.data?.subscriptions.length ? (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>Subscriber</th><th>Plan</th><th>Status</th><th>Paid</th><th>Next renewal</th>{own ? <th /> : null}</tr></thead>
+                  <tbody>
+                    {subs.data.subscriptions.slice(0, 100).map((x) => (
+                      <tr key={x.id}>
+                        <td className="mono small"><Link href={`/me?address=${x.subscriber}`}>{short(x.subscriber)}</Link></td>
+                        <td className="small">{x.plan?.name ?? `#${x.planId}`}</td>
+                        <td><StatusPill status={x.status} /></td>
+                        <td className="num small"><Progress a={x.paidThrough} b={x.maxPeriods} /></td>
+                        <td className="small muted">{x.nextChargeAt && ["Active", "PastDue"].includes(x.status) ? relative(x.nextChargeAt, now) : "–"}</td>
+                        {own ? <td>{["Active", "PastDue", "Lapsed"].includes(x.status) ? <EndButton subId={x.id} onDone={() => subs.refetch()} /> : null}</td> : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty>No subscribers yet. Share a plan&apos;s pay link to get the first one.</Empty>
+            )}
+          </section>
+        ) : null}
+
+        {tab === "plans" ? (
+          <section className="grid-2">
+            {(plans.data?.plans ?? []).map((p) => <PlanCard key={p.id} p={p} own={own} onChange={() => plans.refetch()} />)}
+            {own ? <CreatePlan onCreated={() => plans.refetch()} /> : null}
+            {!own && !plans.data?.plans.length ? <Empty>No plans yet.</Empty> : null}
+          </section>
+        ) : null}
+
+        {tab === "developers" ? (own ? <Developers who={who} plans={plans.data?.plans ?? []} /> : <Empty>Connect this business&apos;s wallet to manage webhooks and API keys. The <Link href="/docs/webhooks">webhook docs</Link> show what Renew sends.</Empty>) : null}
+      </div>
     </main>
   );
 }
 
-function Bars({ series }: { series: { day: string; collected: string }[] }) {
-  const max = series.reduce((m, d) => (BigInt(d.collected) > m ? BigInt(d.collected) : m), 1n);
+function Kpi({ label, value, unit, hint, tone }: { label: string; value: string; unit?: string; hint: string; tone?: "good" }) {
   return (
-    <div className="card stack">
-      <div className="row between"><h3>Collected, last 14 days</h3><span className="small muted">tUSD8, after the 0.5% fee</span></div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${series.length}, 1fr)`, gap: 6, alignItems: "end", height: 120 }}>
-        {series.map((d) => {
-          const h = Number((BigInt(d.collected) * 100n) / max);
-          return (
-            <div key={d.day} title={`${d.day}: ${usd(d.collected)} tUSD8`} style={{ display: "flex", flexDirection: "column", justifyContent: "flex-end", height: "100%" }}>
-              <div style={{ height: `${Math.max(h, BigInt(d.collected) > 0n ? 4 : 1)}%`, background: BigInt(d.collected) > 0n ? "var(--accent)" : "var(--line)", borderRadius: 6 }} />
-            </div>
-          );
-        })}
+    <div className={`app-kpi${tone ? ` ${tone}` : ""}`}>
+      <span className="label">{label}</span>
+      <span className="value">{value}{unit ? <small>{unit}</small> : null}</span>
+      <span className="hint">{hint}</span>
+    </div>
+  );
+}
+
+function Progress({ a, b }: { a: number; b: number }) {
+  return (
+    <span className="prog" title={`${a} of ${b} periods paid`}>
+      <i><s style={{ width: `${b ? Math.min(100, (a / b) * 100) : 0}%` }} /></i>
+      <b>{a}/{b}</b>
+    </span>
+  );
+}
+
+function StatusBar({ counts }: { counts: Record<string, number> }) {
+  const order: [string, string][] = [["Active", "good"], ["PastDue", "warn"], ["Lapsed", "bad"], ["Cancelled", "slate"], ["Ended", "faint"]];
+  const total = order.reduce((n, [k]) => n + (counts[k] ?? 0), 0);
+  if (!total) return <span className="small muted">No subscribers yet.</span>;
+  return (
+    <div className="sbar">
+      <div className="sbar-track">{order.map(([k, t]) => (counts[k] ? <i key={k} className={t} style={{ flex: counts[k] }} title={`${k}: ${counts[k]}`} /> : null))}</div>
+      <div className="sbar-legend">{order.map(([k, t]) => <span key={k}><i className={t} />{k === "PastDue" ? "Past due, retrying" : k} <b>{counts[k] ?? 0}</b></span>)}</div>
+    </div>
+  );
+}
+
+function PayList({ pays, names, now }: { pays: Payment[]; names: Map<number, string>; now: number }) {
+  if (!pays.length) return <span className="small muted">Charges, failures, recoveries and cancellations appear here as they happen.</span>;
+  return (
+    <div className="paylist">
+      {pays.map((p) => {
+        const k = KIND[p.kind];
+        return (
+          <a key={p.key} className="pay-row" href={txUrl(p.e.tx_hash) ?? "#"} target="_blank" rel="noreferrer">
+            <span className={`pay-ic ${k.tone}`} aria-hidden="true">{k.sign === "+" ? "↙" : p.kind.startsWith("failed") ? "!" : "×"}</span>
+            <span className="pay-what"><b>{k.label}</b><small>{p.plan ?? "Subscription"} · {short(p.e.subscriber)}</small></span>
+            <span className={`pay-amt ${k.tone}`}>{p.e.amount && k.sign ? `+${usd(p.e.amount)}` : p.kind === "failed" ? "retrying" : "–"}</span>
+            <span className="pay-when">{relative(p.e.ts, now)}</span>
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+const FILTERS: { id: string; label: string; kinds: Payment["kind"][] }[] = [
+  { id: "all", label: "All", kinds: [] },
+  { id: "paid", label: "Paid", kinds: ["first", "renewed", "recovered"] },
+  { id: "recovered", label: "Recovered", kinds: ["recovered"] },
+  { id: "failed", label: "Failed", kinds: ["failed", "failedLater", "failedDone"] },
+  { id: "closed", label: "Cancelled or ended", kinds: ["cancelled", "ended"] },
+];
+
+function Payments({ pays, names, now }: { pays: Payment[]; names: Map<number, string>; now: number }) {
+  const [q, setQ] = useState("");
+  const [f, setF] = useState("all");
+  const kinds = FILTERS.find((x) => x.id === f)?.kinds ?? [];
+  const rows = pays.filter((p) => (!kinds.length || kinds.includes(p.kind)) && (!q || `${p.e.subscriber} ${p.e.tx_hash} ${p.plan ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+  const csv = () => {
+    const head = "time,type,plan,subscriber,period,amount_tusd8,fee_tusd8,tx";
+    const body = rows.map((p) => [new Date(p.e.ts * 1000).toISOString(), KIND[p.kind].label, p.plan ?? "", p.e.subscriber ?? "", (p.e.period_index ?? 0) + 1, p.e.amount ? usd(p.e.amount) : "", p.e.fee ? usd(p.e.fee) : "", p.e.tx_hash].join(","));
+    const url = URL.createObjectURL(new Blob([[head, ...body].join("\n")], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "renew-payments.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <section className="panel">
+      <div className="pay-tools">
+        <input className="input" placeholder="Search wallet, plan or transaction" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search payments" />
+        <div className="chips" role="group" aria-label="Filter payments">
+          {FILTERS.map((x) => <button key={x.id} className={f === x.id ? "on" : ""} onClick={() => setF(x.id)}>{x.label} <span>{x.kinds.length ? pays.filter((p) => x.kinds.includes(p.kind)).length : pays.length}</span></button>)}
+        </div>
+        <button className="btn sm" onClick={csv} disabled={!rows.length}>Export CSV</button>
       </div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>What happened</th><th>Plan</th><th>Subscriber</th><th>Period</th><th style={{ textAlign: "right" }}>Amount</th><th>When</th><th>Proof</th></tr></thead>
+          <tbody>
+            {rows.map((p) => {
+              const k = KIND[p.kind];
+              return (
+                <tr key={p.key}>
+                  <td><span className={`kind ${k.tone}`}>{k.label}</span>{p.kind.startsWith("failed") && p.e.reason ? <small className="muted"> · {reasonText(p.e.reason)}</small> : null}</td>
+                  <td className="small">{p.plan ?? "–"}</td>
+                  <td className="mono small"><Link href={`/me?address=${p.e.subscriber}`}>{short(p.e.subscriber)}</Link></td>
+                  <td className="num small">{p.e.period_index != null ? p.e.period_index + 1 : "–"}</td>
+                  <td className={`num small pay-amt ${k.tone}`} style={{ textAlign: "right" }}>{p.e.amount && k.sign ? `+${usd(p.e.amount)}` : "–"}</td>
+                  <td className="small muted">{relative(p.e.ts, now)}</td>
+                  <td><Proof tx={p.e.tx_hash} label="" /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!rows.length ? <Empty>Nothing matches.</Empty> : null}
+      </div>
+    </section>
+  );
+}
+
+function Area({ series }: { series: { day: string; collected: string }[] }) {
+  const vals = series.map((d) => Number(BigInt(d.collected)) / 1e6);
+  const max = Math.max(...vals, 0.0001);
+  const W = 600, H = 180, P = 8;
+  const x = (i: number) => P + (i * (W - 2 * P)) / Math.max(1, vals.length - 1);
+  const y = (v: number) => H - P - (v / max) * (H - 2 * P - 14);
+  const line = vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const [hover, setHover] = useState<number | null>(null);
+  const hi = hover ?? vals.length - 1;
+  return (
+    <div className="area">
+      <div className="area-read"><b className="num">{vals[hi]?.toFixed(2) ?? "0.00"}</b> tUSD8 <span className="muted">on {hover == null ? "today" : series[hi]?.day.slice(5)}</span></div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Collected per day for the last 14 days" onMouseLeave={() => setHover(null)}>
+        {[0.25, 0.5, 0.75].map((g) => <line key={g} x1={P} x2={W - P} y1={H * g} y2={H * g} stroke="var(--line)" strokeDasharray="3 4" />)}
+        <path d={`${line} L${x(vals.length - 1)} ${H - P} L${x(0)} ${H - P} Z`} fill="var(--ink)" opacity="0.06" />
+        <path d={line} fill="none" stroke="var(--ink)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        {vals.map((v, i) => (
+          <g key={i} onMouseEnter={() => setHover(i)}>
+            <rect x={x(i) - (W / vals.length) / 2} y={0} width={W / vals.length} height={H} fill="transparent" />
+            {i === hi ? <circle cx={x(i)} cy={y(v)} r="4" fill="var(--paper)" stroke="var(--ink)" strokeWidth="2" vectorEffect="non-scaling-stroke" /> : null}
+          </g>
+        ))}
+      </svg>
       <div className="row between tiny faint"><span>{series[0]?.day.slice(5)}</span><span>today</span></div>
     </div>
   );

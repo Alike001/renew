@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { short, txUrl } from "@/lib/format";
 import { ArrowIcon } from "@/components/Icons";
-import { DECLINES, TX } from "./data";
+import { TX } from "./data";
+import { Reaction, type Mood } from "./Reaction";
+
+const MOODS: Mood[] = ["annoyed", "worried", "curious", "sure", "calm"];
 
 /**
- * Why Renew exists, in five chapters. Chapters 1 and 2 are what happened to Ali, who built it; 3 to 5
- * show what Renew does instead, drawn from its real screens and real transactions on Aevum.
+ * Why Renew exists, in five chapters. Chapter 1 is what happened to Ali, who built it; 2 is the virtual-card
+ * shutdown of July 2022; 3 to 5 show what Renew does instead, drawn from its real screens and transactions on Aevum.
  */
 const CHAPTERS: { id: string; title: string; text: ReactNode; visual: () => ReactNode }[] = [
   {
@@ -27,33 +30,37 @@ const CHAPTERS: { id: string; title: string; text: ReactNode; visual: () => Reac
   },
   {
     id: "rails",
-    title: "It isn't the money. It's the card rails.",
+    title: "The usual fix is a virtual dollar card. Those get switched off.",
     text: (
       <>
         <p>
-          Nigerian banks cap foreign card spending, often at $20 to $50 a month and sometimes at zero. Verve cards don&apos;t work abroad at all. Even a card that
-          works on day one can fail on renewal day, with no warning.
+          Banks cap foreign card spending, often at $20 to $50 a month and sometimes at zero. So people fund virtual dollar cards from apps. But every one of those
+          cards rents a card partner abroad, and the partner can pull the plug.
         </p>
-        <p>The usual fix is a virtual dollar card: fund it, pay a fee, hope it doesn&apos;t run dry or get shut down before renewal day.</p>
+        <p>
+          In July 2022 one partner did. Barter, Eversend, Busha, Payday and GetEquity cards stopped within days, and users were told to unlink every recurring
+          payment. Another card would have the same weak point.
+        </p>
       </>
     ),
-    visual: () => <Reasons />,
+    visual: () => <Shutdown />,
   },
   {
-    id: "dollars",
-    title: "Many people already hold dollars, as stablecoins.",
+    id: "nocard",
+    title: "So Renew takes the card out of the subscription.",
     text: (
       <>
         <p>
-          Nigeria is one of the world&apos;s largest crypto markets, and stablecoins are most of it. People buy USDT and USDC with naira by bank transfer on a local exchange, the same step they
-          already take to fund virtual cards, and keep them in their own wallet.
+          Many people already hold dollars as stablecoins, bought with naira on a local exchange. What they lack is a way to pay a subscription from that wallet
+          without paying by hand every month.
         </p>
         <p>
-          But stablecoins have no card on file. You pay by hand every month, or sign an unlimited approval and hope. <b>That is the gap Renew fills.</b>
+          Renew is that way. The <b>business</b> lists its plan on Renew, the way it would add a payment link. The <b>customer</b> pays from their own wallet. In between
+          is a contract, not a card partner, so there is nothing for anyone to switch off.
         </p>
       </>
     ),
-    visual: () => <Wallet />,
+    visual: () => <Flow />,
   },
   {
     id: "sign",
@@ -75,7 +82,7 @@ const CHAPTERS: { id: string; title: string; text: ReactNode; visual: () => Reac
     text: (
       <>
         <p>
-          Before each renewal Renew checks your balance. If you&apos;re short, you get a message on Telegram, in English, Pidgin, Yoruba, Hausa or French, saying how
+          Before each renewal Renew checks your balance. If you&apos;re short, you get a message on Telegram in the language you picked (English, Pidgin, Yoruba, Hausa or French) saying how
           much to add. If a charge fails, your access stays on while Renew retries.
         </p>
         <p>When you&apos;re done, one tap closes it. From that block on, the chain refuses every charge.</p>
@@ -110,7 +117,7 @@ export function Story() {
               <span>Built Renew after it happened to him</span>
             </span>
           </div>
-          <h2>Why this exists: a true story from Lagos.</h2>
+          <h2>Why this exists: a true story from Lagos, and why the answer isn&apos;t another card.</h2>
         </div>
         <div className="story-grid">
           <ol className="chapters">
@@ -119,7 +126,7 @@ export function Story() {
                 <span className="ch-n">{String(i + 1).padStart(2, "0")}</span>
                 <h3>{c.title}</h3>
                 <div className="ch-text">{c.text}</div>
-                <div className="ch-visual-inline">{c.visual()}</div>
+                <div className="ch-visual-inline">{c.visual()}<Reaction mood={MOODS[i]} /></div>
               </li>
             ))}
           </ol>
@@ -129,8 +136,11 @@ export function Story() {
                 <div key={c.id} className={`stage-slide${i === active ? " on" : ""}`}>{c.visual()}</div>
               ))}
             </div>
-            <div className="stage-dots">
-              {CHAPTERS.map((c, i) => <i key={c.id} className={i === active ? "on" : ""} />)}
+            <div className="stage-foot">
+              <Reaction key={active} mood={MOODS[active]} />
+              <div className="stage-dots">
+                {CHAPTERS.map((c, i) => <i key={c.id} className={i === active ? "on" : ""} />)}
+              </div>
             </div>
           </div>
         </div>
@@ -171,35 +181,41 @@ function Declined() {
   );
 }
 
-function Reasons() {
+function Shutdown() {
+  const apps = ["Barter", "Eversend", "Busha", "Payday", "GetEquity"];
   return (
-    <div className="v-reasons">
-      <div className="vr-head"><span>Why renewal day fails</span><span>source</span></div>
-      {DECLINES.map((d) => (
-        <div className="vr-row" key={d.short}>
-          <span className="x">✕</span>
-          <span><b>{d.short}</b><small>{d.problem}</small></span>
-          <a href={d.source.href} target="_blank" rel="noreferrer">{d.source.label}</a>
-        </div>
-      ))}
+    <div className="v-shut">
+      <div className="vs-mail">
+        <div className="vs-head"><span>From: your card app</span><span>17 Jul 2022</span></div>
+        <b>Your virtual dollar card is no longer available</b>
+        <p>Due to an update from our card partner, the card service will be unavailable for an extended period. Please unlink your card from any recurring payments.</p>
+      </div>
+      <div className="vs-apps">
+        {apps.map((a, i) => <span key={a} style={{ ["--i" as string]: i }}>{a}<i>off</i></span>)}
+      </div>
+      <p className="vs-src">
+        Paraphrased from the notices users received.{" "}
+        <a href="https://businessday.ng/technology/article/why-fintechs-are-shutting-down-virtual-dollar-cards-in-nigeria" target="_blank" rel="noreferrer">BusinessDay, July 2022 ↗</a>
+      </p>
     </div>
   );
 }
 
-function Wallet() {
+function Flow() {
   return (
-    <div className="v-wallet">
-      <div className="vw-card">
-        <span className="vw-k">A stablecoin wallet</span>
-        <b className="num">46.20 <small>USDT</small></b>
-        <span className="vw-k">bought with naira, held as dollars</span>
+    <div className="v-flow">
+      <div className="vf-row old">
+        <span className="vf-node">Customer</span><span className="vf-line" /><span className="vf-node">Card app</span><span className="vf-line" />
+        <span className="vf-node x">Card partner<small>can switch it off</small></span><span className="vf-line" /><span className="vf-node">Card network</span><span className="vf-line" /><span className="vf-node">Business</span>
       </div>
-      <ol className="vw-steps">
-        <li><b>Naira, by bank transfer</b><span>to a licensed Nigerian exchange</span></li>
-        <li><b>Buy USDT or USDC</b><span>at the day&apos;s rate</span></li>
-        <li><b>Send to your own wallet</b><span>now it can pay on Renew</span></li>
-      </ol>
-      <p className="vw-note">Trying Renew on testnet? You don&apos;t need any of this: we send a new wallet 0.20 tUSD8 to start.</p>
+      <div className="vf-label">A virtual dollar card: five parties, any one can say no.</div>
+      <div className="vf-row new">
+        <span className="vf-node">Customer&apos;s wallet<small>stablecoins</small></span><span className="vf-line ok" />
+        <span className="vf-node ink">Renew contract<small>price, period, limit</small></span><span className="vf-line ok" />
+        <span className="vf-node">Business<small>its own wallet</small></span>
+      </div>
+      <div className="vf-label">Renew: the customer, the business, and rules both can read.</div>
+      <p className="vw-note">Trying it on testnet? You need none of this: a new wallet gets 0.20 tUSD8 to start.</p>
     </div>
   );
 }
@@ -238,7 +254,7 @@ function Telegram() {
         <p>Paid 0.05 tUSD8 for period 3 after a retry. Next renewal in 1 minute.</p>
         <a className="tg-btn" href={txUrl(TX.recovered) ?? "#"} target="_blank" rel="noreferrer">On-chain proof ↗</a>
       </div>
-      <div className="tg-msg me">/cards</div>
+      <div className="tg-msg me">/subs</div>
       <div className="tg-msg">
         <p className="mono">#4 Tour plan: 0.05 tUSD8 every minute, 3/5 paid, closed</p>
       </div>

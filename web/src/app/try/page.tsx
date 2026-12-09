@@ -33,15 +33,15 @@ interface Tour {
 
 const KEY = "renew:tour";
 
-/** What the card on the right is showing, at each step of the tour. */
+/** What the subscription on the right is showing, at each step of the tour. */
 const CARD_SAY = [
-  "This card is a subscription: one business, one price, a set number of times. Start the tour and a real one is made for you on Aevum.",
-  "Signed and paid: the first green bar is period 1, paid in the same transaction that made the card. In a minute Renew charges period 2 by itself.",
+  "This is a subscription: one business, one price, a set number of times. Start the tour and a real one is made for you on Aevum.",
+  "Signed and paid: the first green bar is period 1, paid in the same transaction that made it. In a minute Renew charges period 2 by itself.",
   "Period 2 renewed by itself. The wallet only held two payments, so period 3 is about to fail.",
   "Period 3 failed, so its bar is amber: past due, access still on, and Renew retries. Top up to recover it.",
   "Paid after a retry. The ringed bar is a recovered period: money a card would have lost. Now cancel.",
   "Closed. The periods left can never be charged. Now try to charge it anyway.",
-  "Someone tried to charge the closed card. The contract refused, and no money moved.",
+  "Someone tried to charge the closed subscription. The contract refused, and no money moved.",
 ];
 
 export default function TryPage() {

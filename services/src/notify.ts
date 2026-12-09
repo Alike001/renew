@@ -53,7 +53,7 @@ export async function sendTelegram(ctx: Ctx, address: string, markdown: string, 
   const buttons = [];
   if (txHash && explorer) buttons.push({ text: "On-chain proof", url: `${explorer}/tx/${txHash}` });
   const short = kind === "charge_failed" || kind === "reminder_short";
-  if (ctx.env.APP_URL) buttons.push({ text: short ? "Top up and pay now" : "My cards", url: `${ctx.env.APP_URL}/me` });
+  if (ctx.env.APP_URL) buttons.push({ text: short ? "Top up and pay now" : "My subscriptions", url: `${ctx.env.APP_URL}/me` });
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
