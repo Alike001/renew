@@ -39,7 +39,7 @@ export function Reaction({ mood }: { mood: Mood }) {
   return (
     <figure className={`reaction m-${mood}`} aria-hidden="true">
       <span className="r-say">{SAY[mood]}</span>
-      <svg viewBox="0 0 140 150" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 140 150" width="118" height="126" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
         {/* shoulders */}
         <path d="M14 150 Q18 112 52 104 L88 104 Q122 112 126 150" />
         {/* neck */}

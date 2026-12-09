@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://renew.iamalikex.tech">
-    <img src=".github/assets/hero.webp" width="960" alt="Renew's home page: a naira debit card stamped DECLINED for ChatGPT Plus, next to a Renew card stamped RENEWED with its transaction on QDay Aevum. Headline: Your naira card got declined. Your subscription renews anyway." />
+    <img src=".github/assets/hero.webp" width="960" alt="Renew's home page. Headline: Subscriptions that don't need a card. A phone shows two bank alerts declining a USD 20 charge on naira cards, then Renew renewing a subscription from a stablecoin wallet with its transaction, then a reminder in Pidgin" />
   </a>
 </p>
 
@@ -68,7 +68,10 @@ Renew turns a subscription into a **signed, bounded mandate** that the chain enf
 
 The live tour ran subscription #4 on production. Every step happened on Aevum testnet:
 
-<p align="center"><img src=".github/assets/lifecycle.webp" width="900" alt="The 'One subscription, start to finish' section: six steps on the left, and a Renew card stamped REFUSED with the reverted transaction ChargeNotPossible(1) on the right" /></p>
+<p align="center"><img src=".github/assets/lifecycle.webp" width="900" alt="The 'One real subscription, start to finish' section: six steps on the left, and a standing-order receipt for subscription #4 printing each step with its transaction on QDay Aevum" /></p>
+
+<p align="center"><img src=".github/assets/business.webp" width="900" alt="The business dashboard for the demo business Quill: monthly recurring revenue, paying subscribers, collected, and revenue recovered by retries; a 14-day collections chart; a ledger of payments that renewed by themselves, failed or were recovered, each linked to its transaction" /></p>
+<p align="center"><sub>The business side: <a href="https://renew.iamalikex.tech/merchant?address=0xA25466B5b01C8398760f97047530922B4A1c9284">a live dashboard</a> with a payments ledger, filters and CSV export.</sub></p>
 
 | Step | What happened | Transaction |
 |---|---|---|
@@ -167,7 +170,7 @@ More detail: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [API.md](docs/API.md) ·
 - One Hono app runs on Cloudflare Workers (D1) and on Node (a D1 shim over `node:sqlite`) for local runs and tests ([`node.ts`](services/src/node.ts)).
 </details>
 
-<p align="center"><img src=".github/assets/agents.webp" width="900" alt="The AI agents tab: Claude subscribes to the market data feed through the Renew MCP server, then is refused Writer Pro because the price is above the account's limit; an agent card shows the balance and rules" /></p>
+<p align="center"><img src=".github/assets/agents.webp" width="900" alt="The AI agents page: an agent account is a small smart wallet that checks every signature against the owner's policy, with the MCP config to use it from Claude" /></p>
 
 ## Where Renew fits QDay's roadmap
 
