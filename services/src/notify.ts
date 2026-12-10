@@ -34,7 +34,8 @@ export async function notify(
     .run();
   if (!res.meta.changes) return false;
 
-  await sendTelegram(ctx, address, `*${escapeMd(text.title)}*\n${escapeMd(text.body)}`, n.txHash, n.kind);
+  const receipt = n.periodIndex != null && RECEIPT_KINDS.has(n.kind) && ctx.env.APP_URL ? `${ctx.env.APP_URL}/receipt/${n.subId}/${n.periodIndex + 1}` : undefined;
+  await sendTelegram(ctx, address, `*${escapeMd(text.title)}*\n${escapeMd(text.body)}`, n.txHash, n.kind, receipt);
   return true;
 }
 
@@ -42,7 +43,9 @@ function escapeMd(s: string) {
   return s.replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, "\\$1");
 }
 
-export async function sendTelegram(ctx: Ctx, address: string, markdown: string, txHash?: string, kind?: NoticeKind) {
+const RECEIPT_KINDS = new Set<NoticeKind>(["subscribed", "renewed", "recovered"]);
+
+export async function sendTelegram(ctx: Ctx, address: string, markdown: string, txHash?: string, kind?: NoticeKind, receiptUrl?: string) {
   const token = ctx.env.TELEGRAM_BOT_TOKEN;
   if (!token) return;
   const row = await ctx.env.DB.prepare("SELECT telegram_chat_id FROM profiles WHERE address = ?")
@@ -51,6 +54,7 @@ export async function sendTelegram(ctx: Ctx, address: string, markdown: string, 
   if (!row?.telegram_chat_id) return;
   const explorer = ctx.chain.blockExplorers?.default.url;
   const buttons = [];
+  if (receiptUrl) buttons.push({ text: "Receipt", url: receiptUrl });
   if (txHash && explorer) buttons.push({ text: "On-chain proof", url: `${explorer}/tx/${txHash}` });
   const short = kind === "charge_failed" || kind === "reminder_short";
   if (ctx.env.APP_URL) buttons.push({ text: short ? "Top up and pay now" : "My subscriptions", url: `${ctx.env.APP_URL}/me` });

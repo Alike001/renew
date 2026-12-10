@@ -321,7 +321,7 @@ function Payments({ pays, names, now }: { pays: Payment[]; names: Map<number, st
                   <td className="num small">{p.e.period_index != null ? p.e.period_index + 1 : "–"}</td>
                   <td className={`num small pay-amt ${k.tone}`} style={{ textAlign: "right" }}>{p.e.amount && k.sign ? `+${usd(p.e.amount)}` : "–"}</td>
                   <td className="small muted">{relative(p.e.ts, now)}</td>
-                  <td><Proof tx={p.e.tx_hash} label="" /></td>
+                  <td><span className="row" style={{ gap: 8, flexWrap: "nowrap" }}>{k.sign === "+" && p.e.sub_id != null && p.e.period_index != null ? <Link className="small" href={`/receipt/${p.e.sub_id}/${p.e.period_index + 1}`}>Receipt</Link> : null}<Proof tx={p.e.tx_hash} label="" /></span></td>
                 </tr>
               );
             })}

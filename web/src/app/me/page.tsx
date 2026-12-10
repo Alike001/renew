@@ -204,6 +204,7 @@ function SubCard({ s, readOnly, onChange }: { s: Subscription; readOnly: boolean
           {isOpen ? <span>{left} left · at most <b className="num">{usd(sub.remainingCommitment)}</b> more</span> : null}
           {isOpen && sub.nextChargeAt ? <span>Next: {when(sub.nextChargeAt)}</span> : null}
           <Proof tx={sub.txHash} label="Subscription on chain" />
+          {sub.paidThrough > 0 ? <Link href={`/receipt/${sub.id}/${sub.paidThrough}`}>Latest receipt</Link> : null}
         </div>
         {!readOnly && isOpen ? (
           <div className="row">

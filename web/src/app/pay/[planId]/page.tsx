@@ -149,6 +149,7 @@ export default function PayPage() {
               <p className="muted">The first payment is done. Renew collects the next one by itself, on time, and tells you before it does.</p>
               {sub.data ? <span className="small muted">Next renewal {when(sub.data.subscription.nextChargeAt)}</span> : null}
               <Proof tx={done.txHash} label="See the subscription on chain" />
+              {done.subId ? <Link className="btn" href={`/receipt/${done.subId}/1`}>View your receipt</Link> : null}
               <div className="row">
                 {returnTo ? <a className="btn primary" href={returnTo}>Continue to {business} <ArrowIcon /></a> : null}
                 <Link className={`btn${returnTo ? "" : " primary"}`} href="/me">See it in My subscriptions</Link>

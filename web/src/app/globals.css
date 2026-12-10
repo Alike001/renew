@@ -792,3 +792,17 @@ pre.code { max-width: 100%; }
   .compare tbody th, .compare thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); width: 150px; min-width: 150px; box-shadow: 1px 0 0 var(--line); }
   .compare th, .compare td { padding: 11px 8px; }
 }
+
+/* receipt page */
+main.receipt-page { align-items: center; padding-top: 48px; }
+.receipt-doc { width: 100%; max-width: 440px; }
+.rd-big { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 8px 0 4px; }
+.rd-big b { font: 700 40px/1.1 var(--font-mono); letter-spacing: -0.04em; }
+.rd-big b span { font-size: 15px; color: var(--muted); letter-spacing: 0; }
+.rd-big small { color: var(--muted); font-size: 12px; }
+.receipt-actions { max-width: 440px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+@media print {
+  .topbar, .footer, .receipt-actions, nextjs-portal { display: none !important; }
+  main.receipt-page { padding: 0; }
+  .receipt-doc { box-shadow: none; }
+}
