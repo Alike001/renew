@@ -18,8 +18,10 @@ export default function BusinessPage() {
   const { address } = useParams<{ address: string }>();
   const ok = isAddress(address);
   const plans = useApi<{ plans: Plan[] }>(ok ? `/v1/plans?merchant=${address}` : null);
-  const live = (plans.data?.plans ?? []).filter((p) => p.active);
-  const business = plans.data?.plans.find((p) => p.metadata.business)?.metadata.business ?? (ok ? short(address) : "");
+  // The live tour's plans are Renew's own test plans: customers never choose them here.
+  const shown = (plans.data?.plans ?? []).filter((p) => p.metadata.business !== "Renew live tour");
+  const live = shown.filter((p) => p.active);
+  const business = shown.find((p) => p.metadata.business)?.metadata.business ?? (ok ? short(address) : "");
 
   if (!ok) return <main className="shell narrow"><Empty>That isn&apos;t a wallet address.</Empty></main>;
   return (

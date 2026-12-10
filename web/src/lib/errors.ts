@@ -11,6 +11,9 @@ export function explain(error: unknown): string {
   if (error instanceof BaseError && error.walk((e) => e instanceof UserRejectedRequestError)) return "You cancelled in your wallet. Nothing happened.";
   if (/user rejected|denied/i.test(full)) return "You cancelled in your wallet. Nothing happened.";
   if (/already pending|request of type .* already/i.test(full)) return "Your wallet already has a request waiting. Open it, finish or cancel that one, then try again.";
+  if (/took too long|timed? ?out|failed to fetch|network ?error|load failed/i.test(full)) {
+    return "Your connection is slow, so Aevum didn't answer in time. Wait a few seconds: if the page hasn't changed, try again.";
+  }
   const msg = error instanceof BaseError ? error.shortMessage : error.message;
   // Wallets sometimes fail with no reason at all ("Error", "Internal JSON-RPC error"): say what to do.
   if (!msg || /^(error|unknown error|internal json-rpc error\.?|an internal error was received\.?)$/i.test(msg.trim())) {

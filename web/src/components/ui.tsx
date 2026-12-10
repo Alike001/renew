@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { ActivityEvent, CellState, Status, TimelineCell } from "@/lib/api";
 import { explain } from "@/lib/errors";
 import { clock, short, txUrl, usd, when } from "@/lib/format";
@@ -226,7 +227,7 @@ export function ActionButton({
   pendingLabel?: string;
   onDone?: (r: unknown) => void;
   disabled?: boolean;
-  confirm?: string | { title: string; body?: string; yes: string; no?: string };
+  confirm?: string | { title: string; body?: string; yes: string; no?: string; tone?: "danger" | "neutral" };
   /** Shown briefly after success, with the transaction link when there is one. */
   doneLabel?: string;
 }) {
@@ -267,16 +268,7 @@ export function ActionButton({
       <button className={className} disabled={busy || disabled || asking} onClick={() => (c ? setAsking(true) : go())}>
         {busy ? <><span className="spinner" /> {pendingLabel}</> : children}
       </button>
-      {asking && c ? (
-        <span className="confirm" role="alertdialog" aria-label={c.title}>
-          <b>{c.title}</b>
-          {c.body ? <span className="small muted">{c.body}</span> : null}
-          <span className="row" style={{ gap: 8 }}>
-            <button className="btn sm danger-solid" onClick={go} autoFocus>{c.yes}</button>
-            <button className="btn sm ghost" onClick={() => setAsking(false)}>{c.no ?? "Keep it"}</button>
-          </span>
-        </span>
-      ) : null}
+      {asking && c ? <ConfirmDialog c={c} onYes={go} onNo={() => setAsking(false)} /> : null}
       {err ? <span className="small fade-msg" style={{ color: "var(--bad)" }} role="alert">{err}</span> : null}
       {ok ? (
         <span className="small fade-msg ok-msg" role="status">
@@ -284,6 +276,31 @@ export function ActionButton({
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** A centred dialog over the page, so asking never pushes the layout around. */
+function ConfirmDialog({ c, onYes, onNo }: { c: { title: string; body?: string; yes: string; no?: string; tone?: "danger" | "neutral" }; onYes: () => void; onNo: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onNo(); };
+    window.addEventListener("keydown", k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [onNo]);
+  const danger = (c.tone ?? "danger") === "danger";
+  return createPortal(
+    <div className="dialog-back" onClick={onNo}>
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={c.title} onClick={(e) => e.stopPropagation()}>
+        <h3>{c.title}</h3>
+        {c.body ? <p className="small muted">{c.body}</p> : null}
+        <div className="row dialog-actions">
+          <button className="btn ghost" onClick={onNo}>{c.no ?? "Not now"}</button>
+          <button className={`btn ${danger ? "danger-solid" : "primary"}`} onClick={onYes} autoFocus>{c.yes}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

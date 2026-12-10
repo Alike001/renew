@@ -50,6 +50,12 @@ export default function AgentsPage() {
   const isPast = (a: AgentAccount) => a.policy.revoked && BigInt(a.balance || "0") === 0n;
   const current = all.filter((a) => !isPast(a));
   const past = all.filter(isPast);
+  const [creating, setCreating] = useState(false);
+  // The chain catches up within a few seconds of a change: read again a few times so the page follows.
+  const refetchBurst = () => {
+    accounts.refetch();
+    [2500, 6000, 12000].forEach((ms) => setTimeout(() => accounts.refetch(), ms));
+  };
 
   return (
     <main className="shell">
@@ -69,23 +75,27 @@ export default function AgentsPage() {
         </div>
       ) : null}
 
+      {renew.isConnected && accounts.isLoading && !accounts.data ? <Empty>Loading…</Empty> : null}
+      {renew.isConnected && current.length ? (
+        <section className="stack-lg">
+          {current.map((a) => <AccountCard key={a.account} a={a} agent={agent} onChange={refetchBurst} />)}
+        </section>
+      ) : null}
+
       <div className="split">
         <div className="stack-lg">
-          {renew.isConnected && accounts.isLoading && !accounts.data ? <Empty>Loading…</Empty> : null}
-          {renew.isConnected
-            ? current.map((a) => <AccountCard key={a.account} a={a} agent={agent} onChange={() => accounts.refetch()} />)
-            : null}
-          {renew.isConnected ? <CreateAccount agent={agent} onCreated={() => accounts.refetch()} /> : null}
-          {renew.isConnected && past.length ? (
-            <details className="card past-agents">
-              <summary className="row between">
-                <strong>Past agent accounts ({past.length})</strong>
-                <span className="small muted">revoked, nothing left in them</span>
-              </summary>
-              <div className="stack-lg" style={{ marginTop: 14 }}>
-                {past.map((a) => <AccountCard key={a.account} a={a} agent={agent} onChange={() => accounts.refetch()} />)}
+          {renew.isConnected ? (
+            current.length && !creating ? (
+              <div className="card row between">
+                <div className="stack" style={{ gap: 2 }}>
+                  <h3>Another agent?</h3>
+                  <span className="small muted">Each agent gets its own account, balance and limits.</span>
+                </div>
+                <button className="btn" onClick={() => setCreating(true)}>New agent account</button>
               </div>
-            </details>
+            ) : (
+              <CreateAccount agent={agent} onClose={current.length ? () => setCreating(false) : undefined} onCreated={() => { setCreating(false); refetchBurst(); }} />
+            )
           ) : null}
         </div>
         <aside className="stack">
@@ -115,6 +125,17 @@ export default function AgentsPage() {
           </div>
         </aside>
       </div>
+      {renew.isConnected && past.length ? (
+        <details className="card past-agents">
+          <summary className="row between">
+            <strong>Past agent accounts ({past.length})</strong>
+            <span className="small muted">revoked, nothing left in them · show</span>
+          </summary>
+          <div className="stack-lg" style={{ marginTop: 14 }}>
+            {past.map((a) => <AccountCard key={a.account} a={a} agent={agent} onChange={refetchBurst} />)}
+          </div>
+        </details>
+      ) : null}
     </main>
   );
 }
@@ -135,7 +156,7 @@ function PolicyCard({ p, merchants }: { p: AgentAccount["policy"]; merchants?: s
   );
 }
 
-function CreateAccount({ agent, onCreated }: { agent: PrivateKeyAccount | null; onCreated: () => void }) {
+function CreateAccount({ agent, onCreated, onClose }: { agent: PrivateKeyAccount | null; onCreated: () => void; onClose?: () => void }) {
   const renew = useRenew();
   const { data: cfg } = useConfig();
   const [agentAddr, setAgentAddr] = useState("");
@@ -173,7 +194,10 @@ function CreateAccount({ agent, onCreated }: { agent: PrivateKeyAccount | null; 
   };
   return (
     <div className="card stack">
-      <h2>New agent account</h2>
+      <div className="row between">
+        <h2 style={{ fontSize: 26 }}>New agent account</h2>
+        {onClose ? <button className="btn sm ghost" onClick={onClose}>Close</button> : null}
+      </div>
       <div className="grid-2" style={{ gap: 12 }}>
         <label className="field">
           <span>Agent key (address)</span>
@@ -210,6 +234,12 @@ function CreateAccount({ agent, onCreated }: { agent: PrivateKeyAccount | null; 
   );
 }
 
+interface Override {
+  revoked: boolean;
+  balance: string;
+  agent: string;
+}
+
 interface LogLine {
   at: number;
   tone: "good" | "bad" | "info";
@@ -224,6 +254,17 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
   const subs = useApi<{ subscriptions: Subscription[] }>(`/v1/subscriptions?subscriber=${a.account}`, { refetchMs: 8000 });
   const plans = useApi<{ plans: Plan[] }>("/v1/plans");
   const [log, setLog] = useState<LogLine[]>([]);
+  const [ov, setOv] = useState<Partial<Override>>({});
+  // Drop each shown-early value once the chain reports the same thing.
+  useEffect(() => {
+    setOv((x) => {
+      const y = { ...x };
+      if (y.revoked !== undefined && y.revoked === a.policy.revoked) delete y.revoked;
+      if (y.balance !== undefined && y.balance === a.balance) delete y.balance;
+      if (y.agent !== undefined && y.agent.toLowerCase() === a.policy.agent.toLowerCase()) delete y.agent;
+      return Object.keys(y).length === Object.keys(x).length ? x : y;
+    });
+  }, [a.policy.revoked, a.balance, a.policy.agent]);
   const [busy, setBusy] = useState<number | null>(null);
   const isMine = agent && a.policy.agent.toLowerCase() === agent.address.toLowerCase();
   const push = (l: Omit<LogLine, "at">) => setLog((x) => [{ ...l, at: Date.now() }, ...x].slice(0, 12));
@@ -307,100 +348,119 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
     }
   };
 
+  // The chain answers a few seconds after a change; show the result at once instead of the old state.
+  const revoked = ov.revoked ?? a.policy.revoked;
+  const shownBalance = ov.balance ?? a.balance;
+  const bal = BigInt(shownBalance || "0");
+  const after = (o: Partial<Override>) => () => { setOv((x) => ({ ...x, ...o })); onChange(); };
+
   return (
-    <div className="card stack">
-      <div className="row between">
-        <div className="stack" style={{ gap: 2 }}>
-          <div className="row"><BotIcon /><h3>Agent account</h3>{a.policy.revoked ? <span className="pill bad">Agent revoked</span> : <span className="pill good">Active</span>}</div>
-          <a className="proof mono" href={addrUrl(a.account) ?? "#"} target="_blank" rel="noreferrer">{a.account}</a>
+    <div className="card agent-acct">
+      <div className="row between agent-head">
+        <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+          <div className="row"><BotIcon /><h3>Agent account</h3>{revoked ? <span className="pill bad">Agent revoked</span> : <span className="pill good">Active</span>}</div>
+          <a className="proof mono small truncate" href={addrUrl(a.account) ?? "#"} target="_blank" rel="noreferrer">{a.account}</a>
         </div>
         <div className="stack" style={{ gap: 0, textAlign: "right" }}>
           <span className="small muted">Balance</span>
-          <span className="amount" style={{ fontSize: 24 }}>{usd(a.balance)}<span className="unit">tUSD8</span></span>
+          <span className="amount" style={{ fontSize: 26 }}>{usd(shownBalance)}<span className="unit">tUSD8</span></span>
         </div>
       </div>
-      <div className="sub-row" style={{ gridTemplateColumns: "320px minmax(0,1fr)" }}>
+
+      <div className="agent-body">
         <RenewCard
           variant="agent"
           issuer="Agent account"
           number={short(a.account)}
-          title={a.policy.revoked || /^0x0+$/.test(a.policy.agent) ? "No agent key" : `Agent ${short(a.policy.agent)}`}
-          amount={usd(a.balance)}
+          title={revoked || /^0x0+$/.test(a.policy.agent) ? "No agent key" : `Agent ${short(ov.agent ?? a.policy.agent)}`}
+          amount={usd(shownBalance)}
           every={`balance · max ${usd(a.policy.maxPrice)} a period`}
-          stamp={a.policy.revoked ? { text: "Revoked", tone: "bad", sub: "can't sign" } : null}
-          closed={a.policy.revoked}
+          stamp={revoked ? { text: "Revoked", tone: "bad", sub: "can't sign" } : null}
+          closed={revoked}
           footLeft={`${a.policy.maxSubscriptions} subscriptions max · ${a.policy.maxPeriods} periods`}
           footRight={`until ${when(a.policy.expiresAt)}`}
         />
         <PolicyCard p={a.policy} />
-      </div>
-      {isOwner ? (
-        <div className="stack" style={{ gap: 8 }}>
-          <div className="row">
-            {!a.policy.revoked ? (
-              <>
-                <label className="amount-field">
-                  <input className="input num" inputMode="decimal" value={fundAmount} onChange={(e) => setFundAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Amount to add, in tUSD8" />
-                  <span className="tiny muted">tUSD8</span>
-                </label>
-                <ActionButton className="btn sm primary" disabled={!fundOk} run={() => renew.fundAgent(a.account as Address, parseUnits(fundAmount, 6))} onDone={onChange} pendingLabel="Sign in your wallet…" doneLabel="Added">Add to the account (no gas)</ActionButton>
-                <ActionButton className="btn sm danger" run={revoke} onDone={onChange} pendingLabel="Sign to revoke…" confirm={{ title: "Revoke the agent?", body: "Its key stops working at once: it can't start or change anything. Money already in the account stays there until you withdraw it, and subscriptions it started keep renewing until you cancel them.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
-              </>
+        {isOwner ? (
+          <div className="agent-manage">
+            {!revoked ? (
+              <div className="stack" style={{ gap: 6 }}>
+                <span className="label">Add money</span>
+                <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                  <label className="amount-field">
+                    <input className="input num" inputMode="decimal" value={fundAmount} onChange={(e) => setFundAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Amount to add, in tUSD8" />
+                    <span className="tiny muted">tUSD8</span>
+                  </label>
+                  <ActionButton className="btn sm primary" disabled={!fundOk} run={() => renew.fundAgent(a.account as Address, parseUnits(fundAmount, 6))} onDone={after({ balance: (bal + parseUnits(fundAmount || "0", 6)).toString() })} pendingLabel="Sign…" doneLabel="Added">Add (no gas)</ActionButton>
+                </div>
+              </div>
             ) : null}
-            {a.policy.revoked && agent ? (
-              <ActionButton className="btn sm primary" run={newKey} onDone={onChange} pendingLabel="Sign in your wallet…" doneLabel="Agent is back" confirm={{ title: "Give this account a new agent key?", body: "The account comes back with the same limits for another 30 days, signed by this browser's demo agent. Its money and history stay as they are.", yes: "Use a new key" }}>Give it a new agent key</ActionButton>
-            ) : null}
-            {balance > 0n && cfgToken ? (
-              <ActionButton className="btn sm" run={withdraw} onDone={onChange} pendingLabel="Sign to withdraw…" doneLabel="Sent to your wallet" confirm={{ title: `Withdraw ${usd(a.balance)} tUSD8?`, body: `It goes back to your wallet ${short(a.owner)}. Subscriptions paid from this account will fail until it's topped up again.`, yes: "Withdraw" }}>Withdraw {usd(a.balance)} to my wallet</ActionButton>
+            {bal > 0n && cfgToken ? (
+              <ActionButton className="btn sm block" run={withdraw} onDone={after({ balance: "0" })} pendingLabel="Sign to withdraw…" doneLabel="Sent to your wallet" confirm={{ title: `Withdraw ${usd(shownBalance)} tUSD8?`, body: `It goes back to your wallet ${short(a.owner)}. Subscriptions paid from this account will fail until it's topped up again.`, yes: "Withdraw", tone: "neutral" }}>Withdraw {usd(shownBalance)} to my wallet</ActionButton>
             ) : null}
             {openSubs.length && cfgRenew ? (
-              <ActionButton className="btn sm" run={cancelAll} onDone={() => { subs.refetch(); onChange(); }} pendingLabel="Sign to cancel…" doneLabel="Cancelled" confirm={{ title: `Cancel ${openSubs.length === 1 ? "its subscription" : `its ${openSubs.length} subscriptions`}?`, body: "Nothing more can be charged for them. One signature each, no gas.", yes: "Cancel them" }}>Cancel its subscriptions</ActionButton>
+              <ActionButton className="btn sm block" run={cancelAll} onDone={() => { subs.refetch(); onChange(); }} pendingLabel="Sign to cancel…" doneLabel="Cancelled" confirm={{ title: `Cancel ${openSubs.length === 1 ? "its subscription" : `its ${openSubs.length} subscriptions`}?`, body: "Nothing more can be charged for them. One signature each, no gas.", yes: "Cancel them" }}>Cancel its subscriptions</ActionButton>
             ) : null}
+            {!revoked ? (
+              <ActionButton className="btn sm danger block" run={revoke} onDone={after({ revoked: true })} pendingLabel="Sign to revoke…" doneLabel="Agent revoked" confirm={{ title: "Revoke the agent?", body: "Its key stops working at once: it can't start or change anything. Money already in the account stays there until you withdraw it, and subscriptions it started keep renewing until you cancel them.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
+            ) : agent ? (
+              <ActionButton className="btn sm primary block" run={newKey} onDone={after({ revoked: false, agent: agent.address })} pendingLabel="Sign in your wallet…" doneLabel="Agent is back" confirm={{ title: "Give this account a new agent key?", body: "The account comes back with the same limits for another 30 days, signed by this browser's demo agent. Its money and history stay as they are.", yes: "Use a new key", tone: "neutral" }}>Give it a new agent key</ActionButton>
+            ) : null}
+            <p className="tiny muted" style={{ margin: 0 }}>
+              {revoked
+                ? bal > 0n
+                  ? "The agent can't sign any more. The money is still yours: withdraw it, or give the account a new key."
+                  : "The agent can't sign any more. Give it a new key to use it again."
+                : "Only you control this money. The agent spends it inside the rules; you can take back what's left any time."}
+            </p>
             <Proof tx={a.tx_hash} label="Created on chain" />
           </div>
-          <p className="tiny muted">
-            {a.policy.revoked
-              ? balance > 0n
-                ? "The agent can't sign any more. The account's money is still yours: withdraw it to your wallet, or give the account a new agent key to use it again."
-                : "The agent can't sign any more. Give the account a new agent key to use it again, or leave it closed."
-              : "Money you add sits in this account, which only you control. Its agent can spend it only inside the rules above, and you can withdraw what's left at any time."}
-          </p>
-        </div>
-      ) : (
-        <div className="row"><Proof tx={a.tx_hash} label="Created on chain" /></div>
-      )}
+        ) : (
+          <div className="agent-manage"><Proof tx={a.tx_hash} label="Created on chain" /></div>
+        )}
+      </div>
 
-      {isMine ? (
-        <div className="stack" style={{ gap: 8 }}>
-          <hr className="divider" />
-          <div className="row between"><h3>Agent console</h3><span className="small muted">the agent signs in this browser</span></div>
-          <div className="row">
-            {candidates.map((p) => (
-              <button key={p.id} className="btn sm" disabled={busy !== null} onClick={() => agentSubscribe(p)}>
-                {busy === p.id ? <span className="spinner" /> : <BotIcon />} Subscribe to {p.metadata.name ?? "a plan"} ({usd(p.price)}/{p.periodText}){over(p) ? <span className="tiny muted"> · over the limit</span> : null}
-              </button>
-            ))}
+      {isMine && !revoked ? (
+        <div className="agent-console">
+          <div className="stack" style={{ gap: 8 }}>
+            <div className="row between"><h3>Agent console</h3><span className="tiny muted">the agent signs in this browser</span></div>
+            <ul className="try-list">
+              {candidates.map((p) => (
+                <li key={p.id}>
+                  <span className="stack" style={{ gap: 0, minWidth: 0 }}>
+                    <span className="small truncate">{p.metadata.name ?? "A plan"}</span>
+                    <span className="tiny muted num">{usd(p.price)} / {p.periodText}{over(p) ? " · over the limit" : ""}</span>
+                  </span>
+                  <button className={`btn sm${over(p) ? "" : " primary"}`} disabled={busy !== null} onClick={() => agentSubscribe(p)}>
+                    {busy === p.id ? <span className="spinner" /> : <BotIcon />} Subscribe
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="card soft list" style={{ padding: "4px 14px", fontSize: 13, maxHeight: 260, overflowY: "auto" }}>
-            {log.length ? (
-              log.map((l) => (
-                <div key={l.at + l.text} className={`row${l.tone === "bad" ? " shake" : ""}`} style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
-                  <span className={`event-icon ${l.tone === "good" ? "good" : l.tone === "bad" ? "bad" : "accent"}`}>{l.tone === "good" ? <CheckIcon /> : l.tone === "bad" ? <BlockIcon /> : <BotIcon />}</span>
-                  <span style={{ flex: 1 }}>{l.text}</span>
-                  {l.tx && txUrl(l.tx) ? <a className="proof" href={txUrl(l.tx)!} target="_blank" rel="noreferrer">tx</a> : null}
-                </div>
-              ))
-            ) : (
-              <span className="muted">Try a plan inside the policy, then one that costs more than the limit.</span>
-            )}
+          <div className="stack" style={{ gap: 8 }}>
+            <strong className="small">What the account decided</strong>
+            <div className="card soft list agent-log">
+              {log.length ? (
+                log.map((l) => (
+                  <div key={l.at + l.text} className={`row${l.tone === "bad" ? " shake" : ""}`} style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
+                    <span className={`event-icon ${l.tone === "good" ? "good" : l.tone === "bad" ? "bad" : "accent"}`}>{l.tone === "good" ? <CheckIcon /> : l.tone === "bad" ? <BlockIcon /> : <BotIcon />}</span>
+                    <span style={{ flex: 1 }}>{l.text}</span>
+                    {l.tx && txUrl(l.tx) ? <a className="proof" href={txUrl(l.tx)!} target="_blank" rel="noreferrer">tx</a> : null}
+                  </div>
+                ))
+              ) : (
+                <span className="muted">Try a plan inside the policy, then one that costs more than the limit.</span>
+              )}
+            </div>
           </div>
         </div>
-      ) : (
-        !a.policy.revoked ? <p className="small muted">The agent for this account is <span className="mono">{short(a.policy.agent)}</span>. It acts through its own client, such as the Renew MCP server.</p> : null
-      )}
+      ) : !revoked && !isMine ? (
+        <p className="small muted">The agent for this account is <span className="mono">{short(a.policy.agent)}</span>. It acts through its own client, such as the Renew MCP server.</p>
+      ) : null}
 
       {subs.data?.subscriptions.length ? (
-        <div className="stack" style={{ gap: 6 }}>
+        <div className="stack agent-subs" style={{ gap: 6 }}>
           <strong className="small">The agent&apos;s subscriptions</strong>
           {subs.data.subscriptions.map((s) => (
             <div key={s.id} className="row between small">
