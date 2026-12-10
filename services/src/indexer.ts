@@ -6,7 +6,15 @@ import { lower, type Ctx } from "./env";
 const MAX_CHUNKS_PER_TICK = 20;
 
 /** Keep the indexer this many blocks behind head, in case of a shallow reorg. */
-const CONFIRMATIONS = 1n;
+const CONFIRMATIONS = 3n;
+
+/**
+ * Aevum's RPC is several nodes behind one URL. The node asked for the head can be a few blocks ahead
+ * of the node asked for the logs, which then returns nothing for blocks it hasn't seen, and those
+ * events were skipped for good (a plan pause went missing this way). Every pass re-reads this many
+ * blocks before the cursor; storing an event twice is a no-op.
+ */
+const OVERLAP = 30n;
 
 export async function lastIndexedBlock(ctx: Ctx): Promise<number> {
   const row = await ctx.env.DB.prepare("SELECT last_block FROM cursor WHERE id = 1").first<{ last_block: number }>();
@@ -16,7 +24,8 @@ export async function lastIndexedBlock(ctx: Ctx): Promise<number> {
 /** Pull new Renew + factory events from the chain into D1. Returns how many blocks were scanned. */
 export async function syncChain(ctx: Ctx): Promise<{ from: number; to: number; events: number }> {
   const head = (await ctx.client.getBlockNumber()) - CONFIRMATIONS;
-  let from = BigInt((await lastIndexedBlock(ctx)) + 1);
+  const last = BigInt(await lastIndexedBlock(ctx));
+  let from = last + 1n - OVERLAP > BigInt(ctx.dep.startBlock) ? last + 1n - OVERLAP : last + 1n;
   const start = from;
   let count = 0;
   for (let i = 0; i < MAX_CHUNKS_PER_TICK && from <= head; i++) {
