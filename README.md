@@ -40,7 +40,7 @@ Built for **Aevum Builder Challenge #1** (QDay × DoraHacks) · track **Decentra
 
 ## The problem
 
-This happened to the person who built Renew. Ali, a developer in Lagos, went to pay for a dollar subscription with his naira debit card: declined. A second bank's card: declined. A third: declined. There was money on all of them. It wasn't the money, it was the card rails:
+This happened to the person who built Renew. Ali, a developer in Ogun State, Nigeria, went to pay for a dollar subscription with his naira debit card: declined. A second bank's card: declined. A third: declined. There was money on all of them. It wasn't the money, it was the card rails:
 
 - **Most Nigerian banks cap foreign card spending at $20–$50 a month**, and some at zero ([apoints.us, 2026](https://apoints.us/blog/virtual-dollar-card-nigeria-subscriptions-netflix-spotify-chatgpt); [evertry.co, 2026](https://evertry.co/blog/how-to-pay-for-spotify-premium-in-nigeria)).
 - International payments are **off by default**, and **Verve cards can't reach foreign merchants** at all ([daya.co, 2026](https://daya.co/blog/how-to-pay-for-netflix-from-nigeria)).

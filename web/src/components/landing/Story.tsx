@@ -20,7 +20,7 @@ const CHAPTERS: { id: string; title: string; text: ReactNode; visual: () => Reac
     text: (
       <>
         <p>
-          Ali builds software in Lagos. He went to pay for a dollar subscription and tried his naira debit card. Declined. He tried another bank&apos;s card. Declined.
+          Ali builds software in Ogun State, Nigeria. He went to pay for a dollar subscription and tried his naira debit card. Declined. He tried another bank&apos;s card. Declined.
           A third. Declined.
         </p>
         <p>There was money on all of them. The cards just couldn&apos;t spend it in dollars.</p>
@@ -117,7 +117,7 @@ export function Story() {
               <span>Built Renew after it happened to him</span>
             </span>
           </div>
-          <h2>Why this exists: a true story from Lagos, and why the answer isn&apos;t another card.</h2>
+          <h2>Why this exists: a true story from Nigeria, and why the answer isn&apos;t another card.</h2>
         </div>
         <div className="story-grid">
           <ol className="chapters">
