@@ -36,7 +36,7 @@ import {
 import { tick } from "./tick";
 import { startTour, tourAttack, tourCancel, tourState, tourTopUp, tourWork } from "./tour";
 import { giveStarter, starterCheck } from "./starter";
-import { deliverDue, enqueueWebhook, randomSecret } from "./webhooks";
+import { deliverDue, enqueueWebhook, randomSecret, storeInInbox } from "./webhooks";
 import { isLang, LANG_NAMES, LANGS } from "./wording";
 
 type App = { Bindings: Env; Variables: { ctx: Ctx; merchant: string } };
@@ -170,6 +170,8 @@ function subView(s: SubRow, plan: PlanRow | null | undefined, t: number) {
     maxPeriods: s.max_periods,
     startAt: s.start_at,
     paidThrough: s.paid_through,
+    /** Periods actually paid (a skipped period moves paidThrough on but isn't a payment). */
+    paidCount: (s as SubRow & { paid_count?: number }).paid_count ?? null,
     status,
     endedByMerchant: !!s.ended_by_merchant,
     cancelledAt: s.cancelled_at ?? null,
@@ -218,7 +220,7 @@ app.get("/v1/subscriptions", async (c) => {
   if (merchant) where.push("merchant = ?"), args.push(merchant);
   if (plan) where.push("plan_id = ?"), args.push(Number(plan));
   if (!where.length) return c.json({ error: "BadRequest", message: "Pass subscriber, merchant or plan." }, 400);
-  const { results } = await c.env.DB.prepare(`SELECT * FROM subscriptions WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT 500`)
+  const { results } = await c.env.DB.prepare(`SELECT *, (SELECT COUNT(*) FROM events e WHERE e.sub_id = subscriptions.id AND e.name = 'Charged') AS paid_count FROM subscriptions WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT 500`)
     .bind(...args)
     .all<SubRow>();
   const plans = await plansById(c, results.map((s) => s.plan_id));
@@ -228,7 +230,7 @@ app.get("/v1/subscriptions", async (c) => {
 
 app.get("/v1/subscriptions/:id", async (c) => {
   const id = Number(c.req.param("id"));
-  const s = await c.env.DB.prepare("SELECT * FROM subscriptions WHERE id = ?").bind(id).first<SubRow>();
+  const s = await c.env.DB.prepare("SELECT *, (SELECT COUNT(*) FROM events e WHERE e.sub_id = subscriptions.id AND e.name = 'Charged') AS paid_count FROM subscriptions WHERE id = ?").bind(id).first<SubRow>();
   if (!s) return c.json({ error: "NotFound", message: "No such subscription (yet)." }, 404);
   const plan = await c.env.DB.prepare("SELECT * FROM plans WHERE id = ?").bind(s.plan_id).first<PlanRow>();
   const { results: events } = await c.env.DB.prepare(
@@ -694,6 +696,27 @@ app.route("/v1/merchant", merchant);
 // ------------------------------------------------------------------------------------------------
 // Gasless relay
 // ------------------------------------------------------------------------------------------------
+
+// ---------- webhook test inbox ----------
+// Anyone can read an inbox if they know its key (a random 24-character name made in the dashboard).
+// Deliveries from Renew are stored directly; outside senders may post too, for trying a webhook by hand.
+app.post("/v1/hook-inbox/:key", async (c) => {
+  const key = c.req.param("key");
+  if (!/^[a-z0-9]{16,40}$/.test(key)) return c.json({ error: "BadRequest", message: "Bad inbox name." }, 400);
+  const ctx = ctxOf(c.env);
+  await rateLimit(ctx, `inbox:${ip(c)}`, 30);
+  const body = await c.req.text();
+  await storeInInbox(ctx, key, c.req.header("renew-signature") ?? "", body);
+  return c.json({ ok: true });
+});
+app.get("/v1/hook-inbox/:key", async (c) => {
+  const key = c.req.param("key");
+  if (!/^[a-z0-9]{16,40}$/.test(key)) return c.json({ error: "BadRequest", message: "Bad inbox name." }, 400);
+  const { results } = await c.env.DB.prepare("SELECT id, at, type, signature, body FROM hook_inbox WHERE inbox = ? ORDER BY id DESC LIMIT 30")
+    .bind(key)
+    .all<{ id: number; at: number; type: string | null; signature: string; body: string }>();
+  return c.json({ items: results });
+});
 
 // ---------- wallet-free tour (/try) ----------
 app.post("/v1/tour", async (c) => {

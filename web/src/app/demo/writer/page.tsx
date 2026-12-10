@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { isAddress, type Address } from "viem";
 import { useAccount } from "wagmi";
-import { useApi, useConfig } from "@/lib/api";
+import { useApi, useConfig, type Plan } from "@/lib/api";
 import { short, when } from "@/lib/format";
 import { Code } from "@/components/ui";
 
@@ -33,6 +33,7 @@ export default function Writer() {
   }, []);
   const who = viewing ?? address;
   const plan = cfg?.demo.livePlan ?? 1;
+  const planInfo = useApi<{ plan: Plan }>(cfg ? `/v1/plans/${plan}` : null);
   const access = useApi<Access>(who ? `/v1/access?plan=${plan}&subscriber=${who}` : null, { refetchMs: 5000 });
   const pro = !!access.data?.access;
 
@@ -97,7 +98,9 @@ export default function Writer() {
                   <div className="card stack center" style={{ maxWidth: 340 }}>
                     <strong>Quill Pro: 0.10 tUSD8 every 3 minutes</strong>
                     <span className="small muted">(a real plan, sped up so you can watch it renew)</span>
-                    {who ? (
+                    {planInfo.data && !planInfo.data.plan.active ? (
+                      <span className="small muted">Quill has paused this plan for now, so it isn&apos;t taking new subscribers. Try again soon.</span>
+                    ) : who ? (
                       <Link className="btn primary" href={`/pay/${plan}?return=/demo/writer`}>Subscribe with Renew</Link>
                     ) : (
                       <ConnectButton.Custom>{({ openConnectModal }) => <button className="btn primary" onClick={openConnectModal}>Connect wallet</button>}</ConnectButton.Custom>

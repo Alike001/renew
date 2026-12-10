@@ -215,7 +215,7 @@ function Dashboard({ who, own }: { who: Address; own: boolean }) {
                         <td className="mono small"><Link href={`/me?address=${x.subscriber}`}>{short(x.subscriber)}</Link></td>
                         <td className="small">{x.plan?.name ?? `#${x.planId}`}</td>
                         <td><StatusPill status={x.status} /></td>
-                        <td className="num small"><Progress a={x.paidThrough} b={x.maxPeriods} /></td>
+                        <td className="num small"><Progress a={x.paidCount ?? x.paidThrough} b={x.maxPeriods} /></td>
                         <td className="small muted">{x.nextChargeAt && ["Active", "PastDue"].includes(x.status) ? relative(x.nextChargeAt, now) : "–"}</td>
                         {own ? <td>{["Active", "PastDue", "Lapsed"].includes(x.status) ? <EndButton subId={x.id} onDone={() => subs.refetch()} /> : null}</td> : null}
                       </tr>
@@ -395,9 +395,10 @@ function useTx() {
   const client = usePublicClient({ chainId: chain.id });
   const { writeContractAsync } = useWriteContract();
   const { data: cfg } = useConfig();
-  return async (functionName: "createPlan" | "setPlanActive" | "endByMerchant", args: readonly unknown[]) => {
+  return async (functionName: "createPlan" | "setPlanActive" | "endByMerchant", args: readonly unknown[], onSent?: () => void) => {
     if (!cfg || !client) throw new Error("Still loading.");
     const hash = await writeContractAsync({ address: cfg.renew, abi: renewAbi, functionName, args, chainId: chain.id } as never);
+    onSent?.();
     // The API waits for the receipt (retrying dropped RPC polls) and indexes it, so the dashboard updates at once.
     const r = await api<{ status: string }>("/v1/index-tx", { body: { txHash: hash } }).catch(async () => {
       const x = await client.waitForTransactionReceipt({ hash, pollingInterval: 1500, retryCount: 10 });
@@ -483,6 +484,7 @@ function CreatePlan({ onCreated, onClose }: { onCreated: (name: string) => void;
   const { address } = useAccount();
   const [name, setName] = useState("Pro");
   const [business, setBusiness] = useState("");
+  const [sent, setSent] = useState(false);
   const [price, setPrice] = useState("0.01");
   const [period, setPeriod] = useState(180);
   // Demo periods retry for two thirds of the period, in whole minutes; real ones for 6 hours or 3 days.
@@ -517,15 +519,30 @@ function CreatePlan({ onCreated, onClose }: { onCreated: (name: string) => void;
       <ActionButton
         className="btn primary"
         disabled={!units || !name}
-        run={() => tx("createPlan", [address, units, period, grace, JSON.stringify({ name, business: business || undefined })])}
+        run={async () => {
+          setSent(false);
+          try {
+            return await tx("createPlan", [address, units, period, grace, JSON.stringify({ name, business: business || undefined })], () => setSent(true));
+          } finally {
+            setSent(false);
+          }
+        }}
         onDone={() => onCreated(name)}
-        pendingLabel="Creating on Aevum…"
+        pendingLabel={sent ? "Creating on Aevum…" : "Confirm in your wallet…"}
       >
         Create plan
       </ActionButton>
       <span className="tiny faint">Creating a plan is one transaction from your wallet (about 0.0002 tQDAY of gas, <a href={FAUCET_URL} target="_blank" rel="noreferrer">faucet</a>). Payouts go to this wallet.</span>
     </div>
   );
+}
+
+function pretty(body: string) {
+  try {
+    return JSON.stringify(JSON.parse(body), null, 2);
+  } catch {
+    return body;
+  }
 }
 
 function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
@@ -562,6 +579,26 @@ function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
   };
   const [planId, setPlanId] = useState<number>(plans[0]?.id ?? 1);
 
+  // Renew's own test inbox: a random name, kept per business in this browser.
+  const inboxMatch = url.match(/\/api\/v1\/hook-inbox\/([a-z0-9]{16,40})$/);
+  const inbox = inboxMatch ? inboxMatch[1] : null;
+  const box = useApi<{ items: { id: number; at: number; type: string | null; signature: string; body: string }[] }>(inbox ? `/v1/hook-inbox/${inbox}` : null, { refetchMs: 3000 });
+  const startInbox = async () => {
+    const k = `renew:inbox:${who.toLowerCase()}`;
+    let key = localStorage.getItem(k);
+    if (!key) {
+      key = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(k, key);
+    }
+    const next = `${window.location.origin}/api/v1/hook-inbox/${key}`;
+    setUrl(next);
+    const r = await api<{ secret?: string }>("/v1/merchant/webhook", { method: "PUT", body: { url: next }, token: token ?? undefined });
+    if (r.secret) setSecret(r.secret);
+    await me.refetch();
+    await api("/v1/merchant/webhook/test", { body: {}, token: token ?? undefined });
+    await Promise.all([deliveries.refetch(), box.refetch()]);
+  };
+
   return (
     <section className="stack">
       {!token ? (
@@ -575,27 +612,55 @@ function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
             <h3>Webhooks</h3>
             <p className="small muted">Renew POSTs <code>subscription.created</code>, <code>charge.succeeded</code>, <code>charge.failed</code>, <code>charge.recovered</code>, <code>subscription.lapsed</code> and <code>subscription.cancelled</code>, signed with HMAC-SHA256, retried with backoff.</p>
             <label className="field"><span>Endpoint URL</span><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://your-app.com/webhooks/renew" /></label>
+            {!inbox ? (
+              <div className="note info small">
+                <div className="stack" style={{ gap: 6 }}>
+                  <span>No server yet? Renew can give you a test inbox: every event lands below, signature and all.</span>
+                  <div><ActionButton className="btn sm" run={startInbox} pendingLabel="Setting up…">Use a test inbox</ActionButton></div>
+                </div>
+              </div>
+            ) : null}
             <div className="row">
-              <ActionButton className="btn sm primary" run={async () => { const r = await api<{ secret?: string }>("/v1/merchant/webhook", { method: "PUT", body: { url }, token }); if (r.secret) setSecret(r.secret); await me.refetch(); }} pendingLabel="Saving…">Save</ActionButton>
+              <ActionButton className="btn sm primary" run={async () => { const r = await api<{ secret?: string }>("/v1/merchant/webhook", { method: "PUT", body: { url }, token }); if (r.secret) setSecret(r.secret); await me.refetch(); }} pendingLabel="Saving…" doneLabel="Saved">Save</ActionButton>
               <ActionButton className="btn sm" run={async () => { const r = await api<{ secret?: string }>("/v1/merchant/webhook?rotate=1", { method: "PUT", body: { url }, token }); setSecret(r.secret ?? null); }} pendingLabel="…">Rotate secret</ActionButton>
-              <ActionButton className="btn sm" run={async () => { await api("/v1/merchant/webhook/test", { body: {}, token }); await deliveries.refetch(); }} pendingLabel="Sending…">Send a test</ActionButton>
+              <ActionButton className="btn sm" run={async () => { await api("/v1/merchant/webhook/test", { body: {}, token }); await Promise.all([deliveries.refetch(), box.refetch()]); }} pendingLabel="Sending…">Send a test</ActionButton>
             </div>
             {secret ? <div className="note info"><div className="stack" style={{ gap: 6 }}><span>Signing secret (shown once):</span><code style={{ wordBreak: "break-all" }}>{secret}</code></div></div> : null}
+            {inbox ? (
+              <div className="stack" style={{ gap: 6 }}>
+                <div className="row between"><b className="small">Your test inbox</b><span className="tiny faint">what your server would receive</span></div>
+                <div className="list inbox-list">
+                  {(box.data?.items ?? []).map((it) => (
+                    <details key={it.id} className="inbox-item">
+                      <summary className="small">
+                        <span className="mono">{it.type ?? "event"}</span>
+                        <span className="pill good tiny">received · signed</span>
+                        <span className="tiny faint">{when(it.at, true)}</span>
+                      </summary>
+                      <pre className="tiny">{pretty(it.body)}</pre>
+                      <span className="tiny faint mono" style={{ wordBreak: "break-all" }}>Renew-Signature: {it.signature}</span>
+                    </details>
+                  ))}
+                  {!box.data?.items.length ? <span className="small muted">Nothing yet. Press Send a test, or wait for a real charge.</span> : null}
+                </div>
+              </div>
+            ) : null}
+            <span className="small muted">Deliveries</span>
             <div className="list" style={{ maxHeight: 240, overflowY: "auto" }}>
               {(deliveries.data?.deliveries ?? []).map((d) => (
-                <div key={d.id} className="row between small">
+                <div key={d.id} className="delivery-row small">
                   <span className="mono">{d.type}{d.payload?.includes('"test":true') ? <span className="tiny muted"> (test)</span> : null}</span>
                   <span className={`pill ${d.status === "delivered" ? "good" : d.status === "failed" ? "bad" : "warn"}`} title={d.last_error ?? undefined}>
                     {d.status === "delivered" ? "delivered" : d.status === "failed" ? "gave up" : "retrying"}
-                    {d.last_code ? ` · your server said ${d.last_code}` : ""}
+                    {d.last_code && d.status !== "delivered" ? ` · your server said ${d.last_code}` : ""}
                   </span>
                   <span className="tiny faint">{when(d.created_at)} · {d.tries} {d.tries === 1 ? "try" : "tries"}</span>
-                  {d.status !== "delivered" ? <ActionButton className="btn sm ghost" run={async () => { await api(`/v1/merchant/deliveries/${d.id}/retry`, { body: {}, token }); await deliveries.refetch(); }} pendingLabel="…">Retry</ActionButton> : null}
+                  {d.status !== "delivered" ? <ActionButton className="btn sm ghost" run={async () => { await api(`/v1/merchant/deliveries/${d.id}/retry`, { body: {}, token }); await deliveries.refetch(); }} pendingLabel="…">Retry</ActionButton> : <span />}
                 </div>
               ))}
               {!deliveries.data?.deliveries.length ? <span className="small muted">No deliveries yet. Save a URL, then press Send a test.</span> : null}
-              {deliveries.data?.deliveries.some((d) => d.last_code === 404) ? (
-                <span className="small muted">404 means your URL doesn&apos;t exist. On webhook.site, copy the unique URL it gives you (https://webhook.site/…), not the home page.</span>
+              {deliveries.data?.deliveries.some((d) => d.last_code === 404 && d.status !== "delivered") ? (
+                <span className="small muted">404 means that URL doesn&apos;t exist. Use the test inbox above, or on webhook.site copy the unique URL it gives you (https://webhook.site/…), not the home page.</span>
               ) : null}
             </div>
           </div>

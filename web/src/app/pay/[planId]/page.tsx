@@ -103,7 +103,7 @@ export default function PayPage() {
               <div className="row" style={{ gap: 14 }}>
                 <Amount value={p.price} big />
                 <span className="muted">every {p.periodText}</span>
-                {p.period < 3600 ? <span className="pill slate" title="Real plans renew monthly">Demo: renews every {p.periodText}</span> : null}
+                {p.period < 3600 ? <span className="pill slate">Sped up for the demo: real plans renew monthly</span> : null}
                 {!p.active ? <span className="pill warn">Paused by the business</span> : null}
               </div>
             ) : null}
@@ -206,6 +206,9 @@ export default function PayPage() {
                     </div>
                   ) : null}
                   {gift ? <div className="note good fade-msg" style={{ display: "flex" }}><div>Starter balance sent. Now press Subscribe. <Proof tx={gift.txHash} label="See it on chain" /></div></div> : null}
+                  {p && !p.active ? (
+                    <div className="note warn"><div><b>{p.metadata.business ?? "The business"} has paused this plan</b>, so it isn&apos;t taking new subscribers right now. People already subscribed keep renewing as normal.</div></div>
+                  ) : null}
                   <button className="btn primary lg block" onClick={subscribe} disabled={!!busy || !p || !p.active || short_}>
                     {busy ? <><span className="spinner" /> Waiting for your wallet…</> : renew.onChain ? "Subscribe" : "Switch to Aevum and subscribe"}
                   </button>

@@ -213,7 +213,7 @@ function SubCard({ s, readOnly, onChange }: { s: Subscription; readOnly: boolean
       {d.data && d.data.timeline.length > 14 ? <span className="tiny faint">Showing the latest periods. Each cell opens its transaction.</span> : null}
       <div className="row between">
         <div className="row small muted" style={{ gap: 16 }}>
-          <span>Paid <b className="num">{sub.paidThrough}</b> of {sub.maxPeriods}</span>
+          <span>Paid <b className="num">{sub.paidCount ?? sub.paidThrough}</b> of {sub.maxPeriods}</span>
           {isOpen ? <span>{left} left · at most <b className="num">{usd(sub.remainingCommitment)}</b> more</span> : null}
           {isOpen && sub.nextChargeAt ? <span>Next: {when(sub.nextChargeAt)}</span> : null}
           <Proof tx={sub.txHash} label="Subscription on chain" />

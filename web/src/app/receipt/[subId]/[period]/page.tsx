@@ -72,7 +72,7 @@ export default function ReceiptPage({ params }: { params: Promise<{ subId: strin
         <span className="ink-stamp good">{failed ? "Recovered" : "Paid"}<small>verified on chain</small></span>
       </div>
       <div className="receipt-actions">
-        <p className="small muted">Every line comes from the Renew contractRead from the chain, not from our database. Anyone with this link can check every line on the explorer.apos;s events on Aevum. Anyone with this link can check it on the explorer.</p>
+        <p className="small muted">Every line comes from the Renew contract&apos;s events on Aevum, not from our database. Anyone with this link can check it on the explorer.</p>
         <div className="row">
           <button className="btn" onClick={() => window.print()}>Print or save as PDF</button>
           <CopyButton text={url} label="Copy receipt link" />

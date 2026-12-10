@@ -843,3 +843,15 @@ main.receipt-page { align-items: center; padding-top: 48px; }
 .setup-row { display: flex; align-items: center; gap: 8px; }
 .setup-row svg { width: 16px; height: 16px; color: var(--good); }
 .setup-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: inline-block; }
+
+/* ---------- webhook deliveries and test inbox ---------- */
+.delivery-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "type pill" "meta retry"; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.delivery-row > :nth-child(1) { grid-area: type; overflow-wrap: anywhere; }
+.delivery-row > :nth-child(2) { grid-area: pill; justify-self: end; }
+.delivery-row > :nth-child(3) { grid-area: meta; }
+.delivery-row > :nth-child(4) { grid-area: retry; justify-self: end; }
+.inbox-list { max-height: 280px; overflow-y: auto; }
+.inbox-item { border-bottom: 1px dashed var(--line); padding: 6px 0; }
+.inbox-item summary { display: flex; gap: 10px; align-items: center; cursor: pointer; flex-wrap: wrap; }
+.inbox-item pre { background: var(--ink); color: #f4f1ea; padding: 10px; border-radius: 8px; overflow-x: auto; margin: 8px 0 4px; }
+.sm-select { width: auto; padding: 6px 10px; height: 34px; font-size: 13px; }

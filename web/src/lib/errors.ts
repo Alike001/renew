@@ -8,12 +8,15 @@ export function explain(error: unknown): string {
   const full = fullMessage(error);
   const dup = /same RPC endpoint as existing network for chain \w+ \('([^']*)'\)/.exec(full);
   if (dup) return `Your wallet already has a network ("${dup[1]}") using the same RPC address. Edit or remove it in your wallet, then try again.`;
-  if (error instanceof BaseError) {
-    if (error.walk((e) => e instanceof UserRejectedRequestError)) return "You cancelled in your wallet. Nothing happened.";
-    return error.shortMessage;
-  }
+  if (error instanceof BaseError && error.walk((e) => e instanceof UserRejectedRequestError)) return "You cancelled in your wallet. Nothing happened.";
   if (/user rejected|denied/i.test(full)) return "You cancelled in your wallet. Nothing happened.";
-  return error.message;
+  if (/already pending|request of type .* already/i.test(full)) return "Your wallet already has a request waiting. Open it, finish or cancel that one, then try again.";
+  const msg = error instanceof BaseError ? error.shortMessage : error.message;
+  // Wallets sometimes fail with no reason at all ("Error", "Internal JSON-RPC error"): say what to do.
+  if (!msg || /^(error|unknown error|internal json-rpc error\.?|an internal error was received\.?)$/i.test(msg.trim())) {
+    return "Your wallet didn't finish the request. Close its window, open it again, and retry. Nothing was signed.";
+  }
+  return msg;
 }
 
 function fullMessage(error: unknown, depth = 0): string {

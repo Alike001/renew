@@ -10,7 +10,7 @@ import { api, ApiError, useApi, useConfig, type Plan, type Subscription } from "
 import { useRenew } from "@/lib/actions";
 import { chain } from "@/lib/env";
 import { explain } from "@/lib/errors";
-import { addrUrl, short, txUrl, usd, when } from "@/lib/format";
+import { addrUrl, duration, short, txUrl, usd, when } from "@/lib/format";
 import { BlockIcon, BotIcon, CheckIcon, ShieldIcon } from "@/components/Icons";
 import { ActionButton, Code, Empty, Proof, StatusPill } from "@/components/ui";
 import { RenewCard } from "@/components/RenewCard";
@@ -105,7 +105,7 @@ export default function AgentsPage() {
 }
 
 function PolicyCard({ p, merchants }: { p: AgentAccount["policy"]; merchants?: string[] }) {
-  const period = p.minPeriod >= 86400 ? `${Math.round(p.minPeriod / 86400)} days` : p.minPeriod >= 3600 ? `${Math.round(p.minPeriod / 3600)} hours` : `${Math.round(p.minPeriod / 60)} minutes`;
+  const period = duration(p.minPeriod).replace(/^1 /, "");
   return (
     <div className="card soft stack" style={{ gap: 6 }}>
       <strong className="small">The agent may</strong>
@@ -255,6 +255,25 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
   }
 
   const revoke = () => renew.ownerExecute(a.account as Address, a.account as Address, encodeFunctionData({ abi: agentAccountAbi, functionName: "revokeAgent" }));
+  const [fundAmount, setFundAmount] = useState("1");
+  const cfgToken = cfg?.token as Address | undefined;
+  const cfgRenew = cfg?.renew as Address | undefined;
+  const isOwner = !!renew.address && renew.address.toLowerCase() === a.owner.toLowerCase();
+  const balance = BigInt(a.balance || "0");
+  // The owner moves the account's money back to their own wallet, by signature: Renew pays the gas.
+  const withdraw = () =>
+    renew.ownerExecute(
+      a.account as Address,
+      cfgToken!,
+      encodeFunctionData({ abi: parseAbi(["function transfer(address to, uint256 value) returns (bool)"]), functionName: "transfer", args: [a.owner as Address, balance] }),
+    );
+  const openSubs = (subs.data?.subscriptions ?? []).filter((s) => s.status !== "Cancelled" && s.status !== "Ended");
+  // Cancel through the account itself: Renew lets a subscriber cancel its own subscription.
+  const cancelAll = async () => {
+    for (const s of openSubs) {
+      await renew.ownerExecute(a.account as Address, cfgRenew!, encodeFunctionData({ abi: parseAbi(["function cancel(uint256 subId)"]), functionName: "cancel", args: [BigInt(s.id)] }));
+    }
+  };
 
   return (
     <div className="card stack">
@@ -283,13 +302,35 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
         />
         <PolicyCard p={a.policy} />
       </div>
-      <div className="row">
-        <ActionButton className="btn sm primary" run={() => renew.fundAgent(a.account as Address, 1_000_000n)} onDone={onChange} pendingLabel="Sign to fund…">Fund 1 tUSD8 (no gas)</ActionButton>
-        {!a.policy.revoked ? (
-          <ActionButton className="btn sm danger" run={revoke} onDone={onChange} pendingLabel="Sign to revoke…" confirm={{ title: "Revoke the agent?", body: "It won't be able to sign anything for this account again. Its money stays here, and you can withdraw it.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
-        ) : null}
-        <Proof tx={a.tx_hash} label="Created on chain" />
-      </div>
+      {isOwner ? (
+        <div className="stack" style={{ gap: 8 }}>
+          <div className="row">
+            {!a.policy.revoked ? (
+              <>
+                <select className="input sm-select" value={fundAmount} onChange={(e) => setFundAmount(e.target.value)} aria-label="Amount to add">
+                  {["0.10", "0.50", "1", "2"].map((v) => <option key={v} value={v}>{v} tUSD8</option>)}
+                </select>
+                <ActionButton className="btn sm primary" run={() => renew.fundAgent(a.account as Address, parseUnits(fundAmount, 6))} onDone={onChange} pendingLabel="Sign in your wallet…" doneLabel="Added">Add to the account (no gas)</ActionButton>
+                <ActionButton className="btn sm danger" run={revoke} onDone={onChange} pendingLabel="Sign to revoke…" confirm={{ title: "Revoke the agent?", body: "Its key stops working at once: it can't start or change anything. Money already in the account stays there until you withdraw it, and subscriptions it started keep renewing until you cancel them.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
+              </>
+            ) : null}
+            {balance > 0n && cfgToken ? (
+              <ActionButton className="btn sm" run={withdraw} onDone={onChange} pendingLabel="Sign to withdraw…" doneLabel="Sent to your wallet" confirm={{ title: `Withdraw ${usd(a.balance)} tUSD8?`, body: `It goes back to your wallet ${short(a.owner)}. Subscriptions paid from this account will fail until it's topped up again.`, yes: "Withdraw" }}>Withdraw {usd(a.balance)} to my wallet</ActionButton>
+            ) : null}
+            {openSubs.length && cfgRenew ? (
+              <ActionButton className="btn sm" run={cancelAll} onDone={() => { subs.refetch(); onChange(); }} pendingLabel="Sign to cancel…" doneLabel="Cancelled" confirm={{ title: `Cancel ${openSubs.length === 1 ? "its subscription" : `its ${openSubs.length} subscriptions`}?`, body: "Nothing more can be charged for them. One signature each, no gas.", yes: "Cancel them" }}>Cancel its subscriptions</ActionButton>
+            ) : null}
+            <Proof tx={a.tx_hash} label="Created on chain" />
+          </div>
+          <p className="tiny muted">
+            {a.policy.revoked
+              ? "The agent can't sign any more. The account's money is still yours: withdraw it back to your wallet whenever you like."
+              : "Money you add sits in this account, which only you control. Its agent can spend it only inside the rules above, and you can withdraw what's left at any time."}
+          </p>
+        </div>
+      ) : (
+        <div className="row"><Proof tx={a.tx_hash} label="Created on chain" /></div>
+      )}
 
       {isMine ? (
         <div className="stack" style={{ gap: 8 }}>
@@ -317,7 +358,7 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
           </div>
         </div>
       ) : (
-        <p className="small muted">The agent for this account is <span className="mono">{short(a.policy.agent)}</span>. It acts through its own client, such as the Renew MCP server.</p>
+        !a.policy.revoked ? <p className="small muted">The agent for this account is <span className="mono">{short(a.policy.agent)}</span>. It acts through its own client, such as the Renew MCP server.</p> : null
       )}
 
       {subs.data?.subscriptions.length ? (

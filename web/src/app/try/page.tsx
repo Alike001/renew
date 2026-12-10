@@ -221,7 +221,7 @@ export default function TryPage() {
             ) : failing ? (
               <>
                 <button className="btn primary" onClick={() => act("top-up", "top-up")} disabled={!!busy}>
-                  {busy === "top-up" ? <><span className="spinner" /> Topping up and paying…</> : `Top up 0.05 and pay period ${failing.period + 1}`}
+                  {busy === "top-up" ? <><span className="spinner" /> Sending 0.05, then paying it (two transactions)…</> : `Top up 0.05 and pay period ${failing.period + 1}`}
                 </button>
                 {failing.graceEndsAt > now ? (
                   <span className="small muted">

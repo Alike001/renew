@@ -80,6 +80,30 @@ interface DeliveryRow {
   tries: number;
 }
 
+/** `${APP_URL}/api/v1/hook-inbox/<key>`: Renew's own test inbox, stored straight away instead of fetched. */
+export function inboxKey(ctx: Ctx, url: string): string | null {
+  try {
+    const u = new URL(url);
+    const app = ctx.env.APP_URL ? new URL(ctx.env.APP_URL).host : null;
+    const m = u.pathname.match(/^\/(?:api\/)?v1\/hook-inbox\/([a-z0-9]{16,40})$/);
+    return m && (u.host === app || u.host.endsWith(".workers.dev")) ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function storeInInbox(ctx: Ctx, inbox: string, signature: string, body: string) {
+  let type: string | null = null;
+  try {
+    type = (JSON.parse(body) as { type?: string }).type ?? null;
+  } catch {
+    // not JSON: kept as it came
+  }
+  const db = ctx.env.DB;
+  await db.prepare("INSERT INTO hook_inbox (inbox, at, type, signature, body) VALUES (?, ?, ?, ?, ?)").bind(inbox, now(), type, signature, body.slice(0, 16000)).run();
+  await db.prepare("DELETE FROM hook_inbox WHERE inbox = ? AND id NOT IN (SELECT id FROM hook_inbox WHERE inbox = ? ORDER BY id DESC LIMIT 30)").bind(inbox, inbox).run();
+}
+
 /** Send due deliveries. Called from the cron tick; also from the dashboard's "retry now". */
 export async function deliverDue(ctx: Ctx, limit = 25, onlyId?: number): Promise<number> {
   const db = ctx.env.DB;
@@ -101,7 +125,12 @@ export async function deliverDue(ctx: Ctx, limit = 25, onlyId?: number): Promise
     const tries = d.tries + 1;
     let code: number | null = null;
     let error: string | null = null;
+    const own = inboxKey(ctx, m.webhook_url);
     try {
+      if (own) {
+        await storeInInbox(ctx, own, await signatureHeader(m.webhook_secret, d.payload), d.payload);
+        code = 200;
+      } else {
       const r = await fetch(m.webhook_url, {
         method: "POST",
         headers: {
@@ -114,6 +143,7 @@ export async function deliverDue(ctx: Ctx, limit = 25, onlyId?: number): Promise
       });
       code = r.status;
       if (!r.ok) error = `HTTP ${r.status}`;
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }

@@ -26,7 +26,7 @@ export default function BusinessPage() {
     <main className="shell">
       <section className="stack" style={{ maxWidth: 720 }}>
         <span className="eyebrow">Subscribe with Renew</span>
-        <h1 style={{ fontSize: "clamp(32px,4.5vw,52px)" }}>{business}</h1>
+        <h1 style={{ fontSize: "clamp(32px,4.5vw,52px)", minHeight: "1.1em" }}>{plans.isLoading ? "\u00a0" : business}</h1>
         <p className="lead">Pick a plan and pay from your own stablecoin wallet. No card, no gas. You can see every renewal and cancel any time with one signature.</p>
         <a className="proof mono small" href={addrUrl(address) ?? "#"} target="_blank" rel="noreferrer">Payouts go to {short(address)}</a>
       </section>
@@ -45,7 +45,7 @@ export default function BusinessPage() {
                 footRight=""
               />
               {p.metadata.description ? <p className="small muted">{p.metadata.description}</p> : null}
-              <Link className="btn primary block" href={`/pay/${p.id}?return=/b/${address}`}>Choose {p.metadata.name ?? "this plan"} <ArrowIcon /></Link>
+              <Link className="btn primary block" href={`/pay/${p.id}?return=/b/${address}`}>Choose this plan <ArrowIcon /></Link>
             </div>
           ))}
         </section>

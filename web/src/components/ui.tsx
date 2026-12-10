@@ -11,7 +11,7 @@ import { BlockIcon, CheckIcon, ClockIcon, CopyIcon, CrossIcon, DashIcon, Externa
 const STATUS: Record<Status, { tone: string; label: string; icon: ReactNode; line: string }> = {
   Active: { tone: "good", label: "Active", icon: <CheckIcon />, line: "Paid up. Renews by itself." },
   PastDue: { tone: "warn", label: "Past due", icon: <WarnIcon />, line: "This period isn't paid yet. Retrying, and access stays on during the grace window." },
-  Lapsed: { tone: "slate", label: "Lapsed", icon: <DashIcon />, line: "A period was skipped. It will never be charged later. The next one renews as normal." },
+  Lapsed: { tone: "slate", label: "Skipped a period", icon: <DashIcon />, line: "The last period wasn't paid in time, so it was skipped. It will never be charged later. The next one renews as normal." },
   Cancelled: { tone: "slate", label: "Cancelled", icon: <CrossIcon />, line: "Cancelled. Nothing more can be taken, and that's enforced on chain." },
   Ended: { tone: "slate", label: "Ended", icon: <CheckIcon />, line: "All periods are done, or the business ended it." },
 };

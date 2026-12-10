@@ -93,6 +93,7 @@ export interface Subscription {
   maxPeriods: number;
   startAt: number;
   paidThrough: number;
+  paidCount?: number | null;
   status: Status;
   endedByMerchant: boolean;
   cancelledAt: number | null;
