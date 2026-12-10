@@ -11,7 +11,7 @@ Recurring billing in stablecoins on QDay Aevum. A business lists a plan; its cus
 <p align="center">
   <a href="https://renew.iamalikex.tech/try"><b>Try it as a customer, no wallet</b></a>
   &nbsp;·&nbsp;
-  <a href="#demo-video"><b>Demo video</b></a>
+  <a href="https://youtu.be/NU_ZnAqYr8I"><b>Demo video</b></a>
   &nbsp;·&nbsp;
   <a href="https://renew.iamalikex.tech/proof"><b>Proof</b></a>
   &nbsp;·&nbsp;
@@ -94,7 +94,7 @@ The live tour ran subscription #4 on production. Every step happened on Aevum te
 
 ## Demo video
 
-**[Watch the demo](#)** (link added at submission). Four minutes, all real footage from Aevum testnet: why naira cards fail on renewal day, a whole subscription life on the live tour (renew, fail, recover, cancel, refused charge), a wallet checkout and Quill unlocking, Explore and the business dashboard, signed webhooks, an agent account subscribing inside its limit and refused over it, then the proof page and the tests.
+**[Watch the demo on YouTube](https://youtu.be/NU_ZnAqYr8I)** (3:51). Under four minutes, all real footage from Aevum testnet: why naira cards fail on renewal day, a whole subscription life on the live tour (renew, fail, recover, cancel, refused charge), a wallet checkout and Quill unlocking, Explore and the business dashboard, signed webhooks, an agent account subscribing inside its limit and refused over it, then the proof page and the tests.
 
 ## How it works
 
