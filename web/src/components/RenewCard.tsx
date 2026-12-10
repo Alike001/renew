@@ -28,7 +28,7 @@ export interface RenewCardProps {
 }
 
 /**
- * The one picture of Renew: a subscription is a card locked to one business,
+ * The one picture of Renew: a subscription locked to one business,
  * with a limit per period, a number of periods, and a way to close it.
  */
 export function RenewCard({ variant = "renew", issuer, title, amount, unit = "tUSD8", every, number, stamp, pips, footLeft, footRight, closed, className = "", style }: RenewCardProps) {

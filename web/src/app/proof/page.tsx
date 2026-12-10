@@ -76,7 +76,7 @@ export default function ProofPage() {
           <div className="list">
             {g.rows.map(([label, tx]) => (
               <a key={tx} className="row between" href={txUrl(tx) ?? "#"} target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none", flexWrap: "nowrap" }}>
-                <span>{label}</span>
+                <span style={{ minWidth: 0, flex: 1 }}>{label}</span>
                 <span className="row mono small muted" style={{ gap: 6, whiteSpace: "nowrap" }}>{short(tx)} <ExternalIcon /></span>
               </a>
             ))}

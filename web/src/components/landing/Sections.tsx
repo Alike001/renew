@@ -143,7 +143,7 @@ const PROMISES = [
   { t: "Never more than you signed", p: "The price is in your signature. A charge moves exactly that, nothing else.", tests: "testFuzz_neverOvercharges" },
   { t: "Never twice in a period", p: "Each period can be paid once. Calling charge() again early is refused.", tests: "test_charge_notBeforeNextPeriod" },
   { t: "Never after you cancel", p: "From the cancel block on, every charge reverts. The business can't override it.", tests: "test_cancel_stopsChargesImmediately" },
-  { t: "Never past what you agreed", p: "You pick how many periods. After the last one, the card is done.", tests: "test_charge_stopsAfterMaxPeriods" },
+  { t: "Never past what you agreed", p: "You pick how many periods. After the last one, the subscription ends.", tests: "test_charge_stopsAfterMaxPeriods" },
   { t: "No back-charging", p: "A period not paid within its grace window is skipped for good. No debt piles up.", tests: "test_charge_lapsedPeriodIsNeverBackCharged" },
   { t: "Agents stay inside their rules", p: "An agent's signature only counts if the account's own policy allows it.", tests: "AgentAccount.t.sol" },
 ];

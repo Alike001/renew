@@ -71,7 +71,7 @@ const STEPS: Step[] = [
   {
     title: "Cancel in one tap",
     line: "One signature. Done.",
-    say: "Cancelling is a signature, relayed for free. The card closes on chain: no email to support, no trusting the business to stop.",
+    say: "Cancelling is a signature, relayed for free. The subscription closes on chain: no email to support, no trusting the business to stop.",
     pips: P("pprss"),
     stamp: { text: "Closed", tone: "slate", sub: "by the subscriber" },
     closed: true,

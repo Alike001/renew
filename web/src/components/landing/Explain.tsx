@@ -64,6 +64,7 @@ export function Compare() {
           <h2>Four ways to pay a dollar subscription. One keeps working.</h2>
           <p>What people in Nigeria use today, against what renewal day needs. Renew is the only column that pays automatically with nobody able to switch it off.</p>
         </div>
+        <p className="swipe-hint">Swipe the table to see the Renew column →</p>
         <div className="table-wrap">
           <table className="compare">
             <thead>
