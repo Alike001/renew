@@ -9,9 +9,9 @@ import { useReadContract, useSignMessage } from "wagmi";
 import { api, useApi, useConfig, type Notice, type SubDetail, type Subscription } from "@/lib/api";
 import { useRenew } from "@/lib/actions";
 import { chain, FAUCET_URL } from "@/lib/env";
-import { relative, short, usd, when } from "@/lib/format";
+import { localTimes, relative, short, usd, when } from "@/lib/format";
 import { BellIcon, ShieldIcon, WarnIcon } from "@/components/Icons";
-import { ActionButton, Amount, Countdown, Empty, Proof, StatusPill, statusLine, Timeline, TimelineLegend, useChainClock } from "@/components/ui";
+import { ActionButton, Countdown, Empty, LiveStatusPill, liveStatusLine, Proof, shownStatus, Timeline, TimelineLegend, useChainClock, useFlash } from "@/components/ui";
 import { RenewCard } from "@/components/RenewCard";
 import { SubCard as LiveCard } from "@/components/SubCard";
 
@@ -103,7 +103,11 @@ function Dashboard({ who, readOnly }: { who: Address; readOnly: boolean }) {
         <div className="note warn" role="status">
           <WarnIcon />
           <div>
-            <strong>Short by {usd(calendar.shortBy)} tUSD8 for the renewal {relative(calendar.shortAt, now)}</strong> ({when(calendar.shortAt)}). Top up before then to keep everything running. If you don&apos;t, that period is retried during its grace window, then skipped. It is never charged later.
+            {calendar.shortAt <= now + 5 ? (
+              <><strong>Your balance is {usd(calendar.shortBy)} tUSD8 short for the renewal that&apos;s due now.</strong> Top up and press Pay now. If you don&apos;t, Renew retries during the grace window, then skips that period. It is never charged later.</>
+            ) : (
+              <><strong>Short by {usd(calendar.shortBy)} tUSD8 for the renewal {relative(calendar.shortAt, now)}</strong> ({when(calendar.shortAt)}){calendar.shortIndex > 0 ? <>. Your balance covers the {calendar.shortIndex} renewal{calendar.shortIndex === 1 ? "" : "s"} before it</> : null}. Top up before then to keep everything running. If you don&apos;t, that period is retried during its grace window, then skipped. It is never charged later.</>
+            )}
           </div>
         </div>
       ) : open.length ? (
@@ -144,7 +148,7 @@ function Dashboard({ who, readOnly }: { who: Address; readOnly: boolean }) {
                     <strong className="small">{!n.read_at ? "• " : ""}{n.title}</strong>
                     <span className="tiny faint">{when(n.created_at)}</span>
                   </div>
-                  <span className="small muted">{n.body}</span>
+                  <span className="small muted">{localTimes(n.body)}</span>
                   {n.tx_hash ? <Proof tx={n.tx_hash} /> : null}
                 </div>
               ))}
@@ -159,7 +163,14 @@ function Dashboard({ who, readOnly }: { who: Address; readOnly: boolean }) {
             <div className="card stack">
               <h3>Revoke everything</h3>
               <p className="small muted">One signature sets Renew&apos;s approval to zero. From then on nothing can be collected from this wallet, for any subscription, until you approve again.</p>
-              <ActionButton className="btn danger" run={renew.revokeAll} onDone={refresh} pendingLabel="Sign in your wallet…" confirm="Stop every renewal from this wallet?">
+              <ActionButton
+                className="btn danger"
+                run={renew.revokeAll}
+                onDone={refresh}
+                pendingLabel="Sign in your wallet…"
+                doneLabel="Revoked. Renew can't collect anything from this wallet now."
+                confirm={{ title: "Stop every renewal from this wallet?", body: "Renew's approval goes to zero. Your subscriptions stay open but can't be charged until you approve again.", yes: "Yes, revoke everything" }}
+              >
                 Revoke all approvals (no gas)
               </ActionButton>
             </div>
@@ -191,13 +202,15 @@ function SubCard({ s, readOnly, onChange }: { s: Subscription; readOnly: boolean
       <div className="stack">
       <div className="row between" style={{ alignItems: "flex-start" }}>
         <div className="stack" style={{ gap: 4 }}>
-          <div className="row"><h3>{sub.plan?.name ?? `Plan #${sub.planId}`}</h3><StatusPill status={sub.status} /></div>
+          <div className="row"><h3>{sub.plan?.name ?? `Plan #${sub.planId}`}</h3><LiveStatusPill status={sub.status} cells={d.data?.timeline} /></div>
           <span className="small muted">{sub.plan?.business ?? short(sub.merchant)} · <span className="num">{usd(sub.price)} tUSD8</span> every {sub.periodText}</span>
-          <span className="small">{statusLine(sub.status)}</span>
+          <span className="small">{liveStatusLine(sub.status, d.data?.timeline)}</span>
+          {isOpen && sub.period < 3600 ? <span className="tiny faint">A demo plan: it renews every {sub.periodText} so you can watch it work. A real plan renews monthly.</span> : null}
         </div>
         {isOpen && sub.nextChargeAt ? <Countdown target={sub.nextChargeAt} now={now} total={sub.period} /> : null}
       </div>
-      {d.data ? <Timeline cells={d.data.timeline} /> : null}
+      {d.data ? <Timeline cells={d.data.timeline.slice(-14)} /> : null}
+      {d.data && d.data.timeline.length > 14 ? <span className="tiny faint">Showing the latest periods. Each cell opens its transaction.</span> : null}
       <div className="row between">
         <div className="row small muted" style={{ gap: 16 }}>
           <span>Paid <b className="num">{sub.paidThrough}</b> of {sub.maxPeriods}</span>
@@ -208,10 +221,17 @@ function SubCard({ s, readOnly, onChange }: { s: Subscription; readOnly: boolean
         </div>
         {!readOnly && isOpen ? (
           <div className="row">
-            {sub.status === "PastDue" ? (
-              <ActionButton className="btn sm primary" run={() => renew.payNow(sub.id)} onDone={onChange} pendingLabel="Paying…">Pay now</ActionButton>
+            {sub.status === "PastDue" && shownStatus(sub.status, d.data?.timeline) !== "Renewing" ? (
+              <ActionButton className="btn sm primary" run={() => renew.payNow(sub.id)} onDone={() => { onChange(); d.refetch(); }} pendingLabel="Paying…" doneLabel="Paid.">Pay now</ActionButton>
             ) : null}
-            <ActionButton className="btn sm danger" run={() => renew.cancel(sub.id)} onDone={onChange} pendingLabel="Sign to cancel…" confirm={`Cancel ${sub.plan?.name ?? "this subscription"}? Nothing more will be taken.`}>
+            <ActionButton
+              className="btn sm danger"
+              run={() => renew.cancel(sub.id)}
+              onDone={() => { onChange(); d.refetch(); }}
+              pendingLabel="Sign to cancel…"
+              doneLabel="Cancelled."
+              confirm={{ title: `Cancel ${sub.plan?.name ?? "this subscription"}?`, body: "Nothing more will be taken. It's one signature, no gas.", yes: "Yes, cancel it" }}
+            >
               Cancel
             </ActionButton>
           </div>
@@ -227,7 +247,7 @@ function Settings({ who, lang, telegramLinked, onSaved }: { who: Address; lang: 
   const { data: cfg } = useConfig();
   const { signMessageAsync } = useSignMessage();
   const [pick, setPick] = useState(lang);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useFlash(4000);
   useEffect(() => setPick(lang), [lang]);
 
   async function signed(purpose: string, extra = "") {
@@ -273,7 +293,7 @@ function Settings({ who, lang, telegramLinked, onSaved }: { who: Address; lang: 
           </ActionButton>
         )
       ) : null}
-      {msg ? <span className="small" style={{ color: "var(--good)" }}>{msg}</span> : null}
+      {msg ? <span className="small fade-msg ok-msg" style={{ animationDuration: "4s" }}>{msg}</span> : null}
     </div>
   );
 }
@@ -294,12 +314,14 @@ function moneyCalendar(open: Subscription[], now: number, balance: bigint) {
   let cum = 0n;
   let shortAt: number | null = null;
   let shortBy = 0n;
-  for (const c of charges) {
+  let shortIndex = 0;
+  charges.forEach((c, i) => {
     cum += c.amount;
     if (!shortAt && cum > balance) {
       shortAt = c.at;
       shortBy = cum - balance;
+      shortIndex = i;
     }
-  }
-  return { next30: cum, count: charges.length, shortAt, shortBy, firstCharge: charges[0]?.amount ?? 0n };
+  });
+  return { next30: cum, count: charges.length, shortAt: shortAt as number | null, shortBy, shortIndex, firstCharge: charges[0]?.amount ?? 0n };
 }

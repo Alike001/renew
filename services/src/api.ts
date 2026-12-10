@@ -5,7 +5,7 @@ import { formatEther, isAddress, type Address } from "viem";
 import { z } from "zod";
 import { AuthError, issueSession, merchantFromAuth, sha256Hex, signInMessage, verifySignIn } from "./auth";
 import { chainNow, ctxOf, lower, now, walletFor, type Ctx, type Env } from "./env";
-import { lastIndexedBlock } from "./indexer";
+import { ingestLogs, lastIndexedBlock } from "./indexer";
 import {
   monthlyEquivalent,
   nextChargeAt,
@@ -31,6 +31,7 @@ import {
   relaySubscribe,
   RelayError,
   SubscribeBody,
+  waitReceipt,
 } from "./relayer";
 import { tick } from "./tick";
 import { startTour, tourAttack, tourCancel, tourState, tourTopUp } from "./tour";
@@ -712,6 +713,20 @@ app.post("/v1/starter", async (c) => {
   await rateLimit(ctx, `starter:${ip(c)}`, 3);
   const body = await c.req.json<{ address: string }>();
   return c.json(await giveStarter(ctx, body.address, ip(c)));
+});
+
+/**
+ * A business sends some transactions from its own wallet (create, pause or resume a plan, end a
+ * subscription). The page calls this once it's mined so the dashboard shows it straight away,
+ * instead of after the next indexer pass. Only Renew's own events in that receipt are read.
+ */
+app.post("/v1/index-tx", async (c) => {
+  const ctx = c.get("ctx");
+  await rateLimit(ctx, `index:${ip(c)}`, 30);
+  const { txHash } = z.object({ txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }).parse(await c.req.json());
+  const receipt = await waitReceipt(ctx, txHash as `0x${string}`);
+  const n = await ingestLogs(ctx, receipt.logs);
+  return c.json({ ok: true, status: receipt.status, events: n });
 });
 
 app.post("/v1/relay/charge", async (c) => {

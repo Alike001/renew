@@ -1,5 +1,5 @@
 import { cancelTypedData, mandateTypedData, permitTypedData, randomNonce, renewAbi, type Mandate } from "@aevum-kit/aevum";
-import { getAddress, parseAbi, type Address, type Hash, type Hex } from "viem";
+import { getAddress, parseAbi, parseEventLogs, type Address, type Hash, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { chargeBatch } from "./billing";
 import { chainNow, lower, now, walletFor, type Ctx } from "./env";
@@ -111,6 +111,12 @@ export async function startTour(ctx: Ctx, ip: string) {
 
   // Exactly two payments: the first one now, and one renewal. The third will fail on its own.
   const fund = await bankTransfer(ctx, me.address, TOUR_PRICE * 2n);
+  // Wait until the node we read from sees the money, so the subscribe isn't refused for a stale balance.
+  for (let i = 0; i < 10; i++) {
+    const bal = await ctx.client.readContract({ address: ctx.dep.token, abi: tokenAbi, functionName: "balanceOf", args: [me.address] }).catch(() => 0n);
+    if (bal >= TOUR_PRICE * 2n) break;
+    await new Promise((res) => setTimeout(res, 1500));
+  }
   await record(ctx, t, { step: "funded", txHash: fund.transactionHash, at: now(), ok: true, note: "0.10 tUSD8 from the tour bank" });
 
   const at = await chainNow(ctx);
@@ -134,7 +140,8 @@ export async function startTour(ctx: Ctx, ip: string) {
     functionName: "subscribe",
     args: [m, mandateSig, { value, deadline: BigInt(at + 600), signature: permitSig }],
   });
-  const subId = await subIdFrom(ctx, sub.transactionHash);
+  const ev = parseEventLogs({ abi: renewAbi, logs: sub.logs, eventName: "Subscribed" })[0];
+  const subId = ev ? Number(ev.args.subId) : await subIdFrom(ctx, sub.transactionHash);
   t.sub_id = subId;
   await ctx.env.DB.prepare("UPDATE tours SET sub_id = ? WHERE id = ?").bind(subId, t.id).run();
   await record(ctx, t, { step: "subscribed", txHash: sub.transactionHash, at: now(), ok: true, note: "Two signatures, no gas. Period 1 paid." });
@@ -199,8 +206,21 @@ export async function tourCancel(ctx: Ctx, id: string) {
   const me = keyOf(t);
   const deadline = BigInt((await chainNow(ctx)) + 600);
   const sig = await me.signTypedData(cancelTypedData(ctx.chain.id, ctx.dep.renew, BigInt(t.sub_id), deadline));
-  const r = await relay(ctx, "tour-cancel", { address: ctx.dep.renew, abi: renewAbi, functionName: "cancelBySig", args: [BigInt(t.sub_id), deadline, sig] });
-  await record(ctx, t, { step: "cancelled", txHash: r.transactionHash, at: now(), ok: true, note: "One signature, no gas" });
+  let txHash: Hash;
+  try {
+    const r = await relay(ctx, "tour-cancel", { address: ctx.dep.renew, abi: renewAbi, functionName: "cancelBySig", args: [BigInt(t.sub_id), deadline, sig] });
+    txHash = r.transactionHash;
+  } catch (e) {
+    // A second tap after a slow first one: the subscription is already closed, so show that cancel.
+    if (!(e instanceof RelayError) || e.code !== "AlreadyClosed") throw e;
+    const prev = await ctx.env.DB.prepare("SELECT tx_hash FROM events WHERE sub_id = ? AND name = 'Cancelled' ORDER BY block DESC LIMIT 1")
+      .bind(t.sub_id)
+      .first<{ tx_hash: Hash }>();
+    if (!prev) throw e;
+    txHash = prev.tx_hash;
+  }
+  const done = (JSON.parse(t.steps) as StepRecord[]).some((x) => x.step === "cancelled");
+  if (!done) await record(ctx, t, { step: "cancelled", txHash, at: now(), ok: true, note: "One signature, no gas" });
   return tourState(ctx, id);
 }
 

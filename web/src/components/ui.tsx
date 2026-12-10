@@ -27,6 +27,25 @@ export function StatusPill({ status }: { status: Status }) {
 }
 export const statusLine = (s: Status) => STATUS[s]?.line ?? "";
 
+/**
+ * The contract calls a period "past due" from the second it opens until it's paid. Renew usually
+ * collects it within a few seconds, so until a charge has actually failed we say "Renewing".
+ */
+export function shownStatus(status: Status, cells?: TimelineCell[]): Status | "Renewing" {
+  if (status !== "PastDue" || !cells) return status;
+  const cur = cells.find((c) => c.state === "due" || c.state === "failing");
+  return cur && cur.state === "due" ? "Renewing" : status;
+}
+
+export function LiveStatusPill({ status, cells }: { status: Status; cells?: TimelineCell[] }) {
+  const s = shownStatus(status, cells);
+  if (s === "Renewing") return <span className="pill accent"><span className="spinner" style={{ width: 10, height: 10 }} /> Renewing</span>;
+  return <StatusPill status={s} />;
+}
+
+export const liveStatusLine = (status: Status, cells?: TimelineCell[]) =>
+  shownStatus(status, cells) === "Renewing" ? "This period just opened. Renew is collecting it now; it takes a few seconds." : statusLine(status);
+
 // ---------- money ----------
 
 export function Amount({ value, big, unit = "tUSD8" }: { value: string | number | bigint | null | undefined; big?: boolean; unit?: string }) {
@@ -74,7 +93,7 @@ export function Timeline({ cells, fresh }: { cells: TimelineCell[]; fresh?: Set<
         const inner = (
           <>
             {meta.icon ?? <span>{c.period + 1}</span>}
-            {c.failures > 0 && c.state !== "lapsed" ? <span className="badge">{c.failures}</span> : null}
+            {c.failures > 0 && (c.state === "failing" || c.state === "recovered") ? <span className="badge">{c.failures}</span> : null}
             <span className="sr-only">{title}</span>
           </>
         );
@@ -170,14 +189,23 @@ export function Countdown({ target, now, total, label = "next renewal" }: { targ
 export function useChainClock(serverTime?: number) {
   const [offset, setOffset] = useState(0);
   const [t, setT] = useState(() => Math.floor(Date.now() / 1000));
+  const last = useRef(0);
   useEffect(() => {
-    if (serverTime) setOffset(serverTime - Math.floor(Date.now() / 1000));
+    if (!serverTime) return;
+    // The server reports the latest block's time, which trails real time by up to a block or two.
+    // Taking each report as-is made countdowns jump back and forth by a few seconds, so only a real
+    // difference between this device's clock and the chain's (over 20 s) moves the offset.
+    const o = serverTime - Math.floor(Date.now() / 1000);
+    setOffset((cur) => (Math.abs(o - cur) > 20 ? o : cur));
   }, [serverTime]);
   useEffect(() => {
     const id = setInterval(() => setT(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(id);
   }, []);
-  return t + offset;
+  // Never tick backwards.
+  const v = Math.max(t + offset, last.current);
+  last.current = v;
+  return v;
 }
 
 // ---------- async action button ----------
@@ -190,6 +218,7 @@ export function ActionButton({
   onDone,
   disabled,
   confirm,
+  doneLabel,
 }: {
   run: () => Promise<{ txHash?: string | null } | void | unknown>;
   children: ReactNode;
@@ -197,40 +226,76 @@ export function ActionButton({
   pendingLabel?: string;
   onDone?: (r: unknown) => void;
   disabled?: boolean;
-  confirm?: string;
+  confirm?: string | { title: string; body?: string; yes: string; no?: string };
+  /** Shown briefly after success, with the transaction link when there is one. */
+  doneLabel?: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [tx, setTx] = useState<string | null>(null);
+  const [ok, setOk] = useState<{ tx: string | null } | null>(null);
+  useEffect(() => {
+    if (!ok) return;
+    const id = setTimeout(() => setOk(null), 6000);
+    return () => clearTimeout(id);
+  }, [ok]);
+  useEffect(() => {
+    if (!err) return;
+    const id = setTimeout(() => setErr(null), 12000);
+    return () => clearTimeout(id);
+  }, [err]);
+  const go = async () => {
+    setAsking(false);
+    setBusy(true);
+    setErr(null);
+    setOk(null);
+    try {
+      const r = await run();
+      const h = (r as { txHash?: string } | undefined)?.txHash ?? null;
+      if (h || doneLabel) setOk({ tx: h });
+      onDone?.(r);
+    } catch (e) {
+      console.error(e);
+      setErr(explain(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const c = typeof confirm === "string" ? { title: confirm, yes: "Yes, go ahead" } : confirm;
   return (
-    <span className="stack" style={{ gap: 6 }}>
-      <button
-        className={className}
-        disabled={busy || disabled}
-        onClick={async () => {
-          if (confirm && !window.confirm(confirm)) return;
-          setBusy(true);
-          setErr(null);
-          setTx(null);
-          try {
-            const r = await run();
-            const h = (r as { txHash?: string } | undefined)?.txHash;
-            if (h) setTx(h);
-            onDone?.(r);
-          } catch (e) {
-            console.error(e);
-            setErr(explain(e));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
+    <span className="stack act" style={{ gap: 6 }}>
+      <button className={className} disabled={busy || disabled || asking} onClick={() => (c ? setAsking(true) : go())}>
         {busy ? <><span className="spinner" /> {pendingLabel}</> : children}
       </button>
-      {err ? <span className="small" style={{ color: "var(--bad)" }} role="alert">{err}</span> : null}
-      {tx ? <span className="small"><Proof tx={tx} label="Done. See it on chain" /></span> : null}
+      {asking && c ? (
+        <span className="confirm" role="alertdialog" aria-label={c.title}>
+          <b>{c.title}</b>
+          {c.body ? <span className="small muted">{c.body}</span> : null}
+          <span className="row" style={{ gap: 8 }}>
+            <button className="btn sm danger-solid" onClick={go} autoFocus>{c.yes}</button>
+            <button className="btn sm ghost" onClick={() => setAsking(false)}>{c.no ?? "Keep it"}</button>
+          </span>
+        </span>
+      ) : null}
+      {err ? <span className="small fade-msg" style={{ color: "var(--bad)" }} role="alert">{err}</span> : null}
+      {ok ? (
+        <span className="small fade-msg ok-msg" role="status">
+          <CheckIcon /> {doneLabel ?? "Done."} {ok.tx ? <Proof tx={ok.tx} label="See it on chain" /> : null}
+        </span>
+      ) : null}
     </span>
   );
+}
+
+/** A message that goes away by itself after a few seconds. */
+export function useFlash(ms = 5000) {
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!msg) return;
+    const id = setTimeout(() => setMsg(null), ms);
+    return () => clearTimeout(id);
+  }, [msg, ms]);
+  return [msg, setMsg] as const;
 }
 
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
@@ -244,7 +309,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
         setTimeout(() => setOk(false), 1500);
       }}
     >
-      <CopyIcon /> {ok ? "Copied" : label}
+      {ok ? <CheckIcon /> : <CopyIcon />} {ok ? "Copied" : label}
     </button>
   );
 }

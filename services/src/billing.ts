@@ -2,6 +2,7 @@ import { CHARGE_RESULT, renewAbi } from "@aevum-kit/aevum";
 import { parseEventLogs, type Hash } from "viem";
 import { chainNow, walletFor, type Ctx } from "./env";
 import { ingestLogs } from "./indexer";
+import { waitReceipt } from "./relayer";
 import { dueOf, nextChargeAt, periodIndex, periodStart, reminderLead, retryInterval, statusOf, type SubRow } from "./logic";
 import { langOf, notify } from "./notify";
 import { allowanceOf, amountText, balanceOf, subFacts } from "./reactions";
@@ -157,7 +158,7 @@ export async function chargeBatch(ctx: Ctx, ids: number[]): Promise<{ hash: Hash
     type: "legacy",
     gas: (gas * 13n) / 10n,
   });
-  const receipt = await ctx.client.waitForTransactionReceipt({ hash, timeout: 60_000 });
+  const receipt = await waitReceipt(ctx, hash);
   await ingestLogs(ctx, receipt.logs);
 
   const evs = parseEventLogs({ abi: renewAbi, logs: receipt.logs });

@@ -806,3 +806,27 @@ main.receipt-page { align-items: center; padding-top: 48px; }
   main.receipt-page { padding: 0; }
   .receipt-doc { box-shadow: none; }
 }
+
+/* ---------- in-page confirm, messages that fade ---------- */
+.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.danger-solid:hover { filter: brightness(0.94); }
+.confirm { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--bad-line); background: var(--bad-bg); border-radius: 12px; max-width: 360px; animation: fadeup 0.18s ease-out; }
+.confirm b { font-size: 14px; color: var(--ink); }
+.fade-msg { animation: fadein-out 6s ease both; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fade-msg[role="alert"] { animation-duration: 12s; }
+.ok-msg { color: var(--good); }
+.ok-msg svg { width: 14px; height: 14px; }
+@keyframes fadein-out { 0% { opacity: 0; transform: translateY(-3px); } 4% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fade-msg, .confirm { animation: none; } }
+
+/* ---------- plan cards ---------- */
+.plan-card.paused { background: var(--paper-2, #f4f1ea); }
+.plan-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; border-top: 1px dashed var(--line); margin-top: 2px; padding-top: 12px; }
+.create-plan { border: 1.5px solid var(--ink); box-shadow: 0 10px 30px -18px rgba(0,0,0,.35); animation: fadeup .2s ease-out; }
+.switch { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px 4px 4px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; color: var(--warn); }
+.switch i { width: 30px; height: 18px; border-radius: 99px; background: #d8d3c8; position: relative; transition: background .15s; flex: none; }
+.switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.switch.on { color: var(--good); }
+.switch.on i { background: var(--good); }
+.switch.on i::after { transform: translateX(12px); }
+.switch:disabled { opacity: .7; cursor: progress; }

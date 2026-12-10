@@ -8,8 +8,9 @@ import { isAddress, parseUnits, type Address } from "viem";
 import { useAccount, usePublicClient, useSignMessage, useWriteContract } from "wagmi";
 import { api, useApi, useConfig, type ActivityEvent, type Plan, type Subscription } from "@/lib/api";
 import { chain, FAUCET_URL } from "@/lib/env";
-import { relative, short, txUrl, usd, when } from "@/lib/format";
-import { ActionButton, Code, ConsentCard, CopyButton, Empty, Proof, reasonText, StatusPill } from "@/components/ui";
+import { explain } from "@/lib/errors";
+import { duration, relative, short, txUrl, usd, usd2, when } from "@/lib/format";
+import { ActionButton, Code, ConsentCard, CopyButton, Empty, Proof, reasonText, StatusPill, useFlash } from "@/components/ui";
 
 interface MStats {
   monthlyRecurringRevenue: string;
@@ -70,6 +71,8 @@ interface Payment {
   kind: "first" | "renewed" | "recovered" | "failed" | "failedLater" | "failedDone" | "cancelled" | "ended" | "subscribed";
   e: ActivityEvent;
   plan?: string;
+  /** For a failed period: how many attempts were made (one row per period, not per attempt). */
+  tries?: number;
 }
 
 /** Turns the contract's events into a payments ledger: a charge that follows a failure for the same period is a recovery. */
@@ -78,6 +81,7 @@ function ledger(events: ActivityEvent[], subs: Subscription[], names: Map<number
   const paid = new Set(events.filter((e) => e.name === "Charged").map((e) => `${e.sub_id}:${e.period_index}`));
   const bySub = new Map(subs.map((x) => [x.id, x]));
   const out: Payment[] = [];
+  const failRow = new Map<string, Payment>();
   for (const e of events) {
     const k = `${e.tx_hash}-${e.log_index}`;
     const sub = e.sub_id != null ? bySub.get(e.sub_id) : undefined;
@@ -85,7 +89,18 @@ function ledger(events: ActivityEvent[], subs: Subscription[], names: Map<number
     const ev = { ...e, subscriber: e.subscriber ?? sub?.subscriber ?? null };
     const pk = `${e.sub_id}:${e.period_index}`;
     if (e.name === "Charged") out.push({ key: k, e: ev, plan, kind: e.period_index === 0 ? "first" : failed.has(pk) ? "recovered" : "renewed" });
-    else if (e.name === "ChargeFailed") out.push({ key: k, e: ev, plan, kind: paid.has(pk) ? "failedLater" : sub?.status === "PastDue" ? "failed" : "failedDone" });
+    else if (e.name === "ChargeFailed") {
+      // Events arrive newest first: the first one seen for a period is its latest attempt.
+      const row = failRow.get(pk);
+      if (row) row.tries = (row.tries ?? 1) + 1;
+      else {
+        const curK = sub ? Math.floor((Date.now() / 1000 - sub.startAt) / sub.period) : -1;
+        const retrying = sub?.status === "PastDue" && e.period_index === curK;
+        const r: Payment = { key: k, e: ev, plan, kind: paid.has(pk) ? "failedLater" : retrying ? "failed" : "failedDone", tries: 1 };
+        failRow.set(pk, r);
+        out.push(r);
+      }
+    }
     else if (e.name === "Cancelled") out.push({ key: k, e: ev, plan, kind: "cancelled" });
     else if (e.name === "EndedByMerchant") out.push({ key: k, e: ev, plan, kind: "ended" });
   }
@@ -110,6 +125,8 @@ function Dashboard({ who, own }: { who: Address; own: boolean }) {
   const subs = useApi<{ subscriptions: Subscription[] }>(`/v1/subscriptions?merchant=${who}`, { refetchMs: 10000 });
   const activity = useApi<{ events: ActivityEvent[] }>(`/v1/activity?merchant=${who}&limit=200`, { refetchMs: 6000 });
   const [tab, setTab] = useState<Tab>("overview");
+  const [creating, setCreating] = useState(false);
+  const [flash, setFlash] = useFlash(7000);
   useEffect(() => {
     const h = window.location.hash.slice(1) as Tab;
     if (TABS.some((t) => t.id === h)) setTab(h);
@@ -124,7 +141,8 @@ function Dashboard({ who, own }: { who: Address; own: boolean }) {
   const churned = (s?.subscribers.Cancelled ?? 0) + (s?.subscribers.Ended ?? 0);
   const pays = ledger(activity.data?.events ?? [], subs.data?.subscriptions ?? [], names);
   const business = plans.data?.plans[0]?.metadata.business ?? "Your business";
-  const firstPlan = plans.data?.plans.find((p) => p.active) ?? plans.data?.plans[0];
+  const [origin, setOrigin] = useState("https://renew.iamalikex.tech");
+  useEffect(() => setOrigin(window.location.origin), []);
 
   return (
     <main className="app">
@@ -153,18 +171,18 @@ function Dashboard({ who, own }: { who: Address; own: boolean }) {
           </div>
           <div className="row">
             {!own ? <span className="pill slate">Viewing only</span> : null}
-            {firstPlan ? <CopyButton text={`${typeof window === "undefined" ? "" : window.location.origin}/pay/${firstPlan.id}`} label="Copy pay link" /> : null}
-            {own ? <button className="btn sm primary" onClick={() => go("plans")}>New plan</button> : null}
+            {plans.data?.plans.length ? <CopyButton text={`${origin}/b/${who}`} label="Copy your plans page" /> : null}
+            {own ? <button className="btn sm primary" onClick={() => { go("plans"); setCreating(true); }}>New plan</button> : null}
           </div>
         </header>
 
         {tab === "overview" ? (
           <>
             <section className="app-kpis">
-              <Kpi label="Monthly recurring revenue" value={s ? usd(s.monthlyRecurringRevenue) : "–"} unit="tUSD8" hint="normalised to 30 days" />
+              <Kpi label="Monthly recurring revenue" value={s ? usd2(s.monthlyRecurringRevenue) : "–"} unit="tUSD8" hint="open subscriptions, scaled to 30 days" />
               <Kpi label="Paying subscribers" value={s ? String(s.open) : "–"} hint={`${s?.subscribers.PastDue ?? 0} past due · ${churned} churned`} />
-              <Kpi label="Collected" value={s ? usd(s.collected) : "–"} unit="tUSD8" hint={`${s?.payments ?? 0} payments · ${s?.renewals ?? 0} renewed by themselves`} />
-              <Kpi label="Recovered by retries" value={s ? usd(s.recovered) : "–"} unit="tUSD8" hint={`${s?.recoveredCount ?? 0} payments a declined card would have lost`} tone="good" />
+              <Kpi label="Collected" value={s ? usd2(s.collected) : "–"} unit="tUSD8" hint={`${s?.payments ?? 0} payments · ${s?.renewals ?? 0} renewed by themselves`} />
+              <Kpi label="Recovered by retries" value={s ? usd2(s.recovered) : "–"} unit="tUSD8" hint={`${s?.recoveredCount ?? 0} payments a declined card would have lost`} tone="good" />
             </section>
             <section className="app-row">
               <div className="panel">
@@ -212,9 +230,21 @@ function Dashboard({ who, own }: { who: Address; own: boolean }) {
         ) : null}
 
         {tab === "plans" ? (
-          <section className="grid-2">
-            {(plans.data?.plans ?? []).map((p) => <PlanCard key={p.id} p={p} own={own} onChange={() => plans.refetch()} />)}
-            {own ? <CreatePlan onCreated={() => plans.refetch()} /> : null}
+          <section className="stack">
+            {flash ? <div className="note good fade-msg" style={{ display: "flex", animationDuration: "7s" }} role="status"><div>{flash}</div></div> : null}
+            {own && (creating || !plans.data?.plans.length) ? (
+              <CreatePlan
+                onClose={plans.data?.plans.length ? () => setCreating(false) : undefined}
+                onCreated={async (name) => {
+                  await plans.refetch();
+                  setCreating(false);
+                  setFlash(`"${name}" is live. Copy its checkout link below and send it to a customer.`);
+                }}
+              />
+            ) : null}
+            <div className="grid-2">
+              {(plans.data?.plans ?? []).map((p) => <PlanCard key={p.id} p={p} own={own} origin={origin} onChange={() => plans.refetch()} />)}
+            </div>
             {!own && !plans.data?.plans.length ? <Empty>No plans yet.</Empty> : null}
           </section>
         ) : null}
@@ -315,7 +345,7 @@ function Payments({ pays, names, now }: { pays: Payment[]; names: Map<number, st
               const k = KIND[p.kind];
               return (
                 <tr key={p.key}>
-                  <td><span className={`kind ${k.tone}`}>{k.label}</span>{p.kind.startsWith("failed") && p.e.reason ? <small className="muted"> · {reasonText(p.e.reason)}</small> : null}</td>
+                  <td><span className={`kind ${k.tone}`}>{k.label}</span>{p.kind.startsWith("failed") && p.e.reason ? <small className="muted"> · {reasonText(p.e.reason)}{p.tries && p.tries > 1 ? `, ${p.tries} tries` : ""}</small> : null}</td>
                   <td className="small">{p.plan ?? "–"}</td>
                   <td className="mono small"><Link href={`/me?address=${p.e.subscriber}`}>{short(p.e.subscriber)}</Link></td>
                   <td className="num small">{p.e.period_index != null ? p.e.period_index + 1 : "–"}</td>
@@ -368,7 +398,11 @@ function useTx() {
   return async (functionName: "createPlan" | "setPlanActive" | "endByMerchant", args: readonly unknown[]) => {
     if (!cfg || !client) throw new Error("Still loading.");
     const hash = await writeContractAsync({ address: cfg.renew, abi: renewAbi, functionName, args, chainId: chain.id } as never);
-    const r = await client.waitForTransactionReceipt({ hash });
+    // The API waits for the receipt (retrying dropped RPC polls) and indexes it, so the dashboard updates at once.
+    const r = await api<{ status: string }>("/v1/index-tx", { body: { txHash: hash } }).catch(async () => {
+      const x = await client.waitForTransactionReceipt({ hash, pollingInterval: 1500, retryCount: 10 });
+      return { status: x.status };
+    });
     if (r.status !== "success") throw new Error("The transaction reverted.");
     return { txHash: hash };
   };
@@ -377,63 +411,84 @@ function useTx() {
 function EndButton({ subId, onDone }: { subId: number; onDone: () => void }) {
   const tx = useTx();
   return (
-    <ActionButton className="btn sm ghost" run={() => tx("endByMerchant", [BigInt(subId)])} onDone={onDone} pendingLabel="…" confirm="End this subscription? The subscriber won't be charged again.">
+    <ActionButton className="btn sm ghost" run={() => tx("endByMerchant", [BigInt(subId)])} onDone={onDone} pendingLabel="Ending…" confirm={{ title: "End this subscription?", body: "The subscriber won't be charged again.", yes: "Yes, end it" }}>
       End
     </ActionButton>
   );
 }
 
-function PlanCard({ p, own, onChange }: { p: Plan; own: boolean; onChange: () => void }) {
+function PlanCard({ p, own, origin, onChange }: { p: Plan; own: boolean; origin: string; onChange: () => void }) {
   const tx = useTx();
-  const [origin, setOrigin] = useState("https://renew.iamalikex.tech");
-  useEffect(() => setOrigin(window.location.origin), []);
+  const [active, setActive] = useState(p.active);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => setActive(p.active), [p.active]);
   const link = `${origin}/pay/${p.id}`;
+  const toggle = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await tx("setPlanActive", [BigInt(p.id), !active]);
+      setActive(!active);
+      onChange();
+    } catch (e) {
+      setErr(explain(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <div className="card stack">
-      <div className="row between">
-        <div className="stack" style={{ gap: 2 }}>
-          <h3>{p.metadata.name ?? `Plan #${p.id}`}</h3>
-          <span className="small muted"><span className="num">{usd(p.price)} tUSD8</span> every {p.periodText} · retried for {p.graceText}</span>
+    <div className={`card stack plan-card${active ? "" : " paused"}`}>
+      <div className="row between" style={{ alignItems: "flex-start" }}>
+        <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+          <h3>{p.metadata.name ?? "Untitled plan"}</h3>
+          <span className="small muted"><span className="num">{usd(p.price)} tUSD8</span> every {p.periodText}{p.period < 3600 ? " (demo)" : ""}</span>
         </div>
-        <span className={`pill ${p.active ? "good" : "warn"}`}>{p.active ? "Live" : "Paused"}</span>
+        {own ? (
+          <button className={`switch${active ? " on" : ""}`} role="switch" aria-checked={active} onClick={toggle} disabled={busy} title={active ? "Pause new sign-ups" : "Take new sign-ups again"}>
+            <i />
+            <span>{busy ? (active ? "Pausing…" : "Resuming…") : active ? "Live" : "Paused"}</span>
+          </button>
+        ) : (
+          <span className={`pill ${active ? "good" : "warn"}`}>{active ? "Live" : "Paused"}</span>
+        )}
       </div>
       <div className="row small muted" style={{ gap: 14 }}>
-        <span>{p.openSubscriptions ?? 0} open</span>
-        <span>Plan #{p.id}</span>
-        <Proof tx={p.txHash} label="Created on chain" />
+        <span>{p.openSubscriptions ?? 0} subscribed now</span>
+        <span>failed payments retried for {duration(p.grace)}</span>
+        <Proof tx={p.txHash} label="On chain" />
       </div>
-      <div className="row">
-        <CopyButton text={link} label="Copy checkout link" />
-        <CopyButton text={`<script src="${origin}/button.js" data-plan="${p.id}" async></script>`} label="Copy button" />
-        <Link className="btn sm ghost" href={`/pay/${p.id}`}>Open checkout</Link>
-        {own ? (
-          <ActionButton className="btn sm ghost" run={() => tx("setPlanActive", [BigInt(p.id), !p.active])} onDone={onChange} pendingLabel="…">
-            {p.active ? "Pause" : "Resume"}
-          </ActionButton>
-        ) : null}
+      {!active ? <span className="small" style={{ color: "var(--warn)" }}>Paused: its checkout takes no new subscribers. People already subscribed keep renewing.</span> : null}
+      {busy ? <span className="small muted">Confirm in your wallet. Aevum confirms in a few seconds.</span> : null}
+      {err ? <span className="small fade-msg" role="alert" style={{ color: "var(--bad)" }}>{err}</span> : null}
+      <div className="plan-actions">
+        <CopyButton text={link} label="Copy pay link" />
+        <CopyButton text={`<script src="${origin}/button.js" data-plan="${p.id}" async></script>`} label="Copy site button" />
+        <Link className="btn sm ghost" href={`/pay/${p.id}`}>Open</Link>
       </div>
     </div>
   );
 }
 
 const PERIODS = [
-  { label: "1 minute (demo)", s: 60 },
-  { label: "3 minutes (demo)", s: 180 },
+  { label: "3 minutes (testnet demo)", s: 180 },
+  { label: "10 minutes (testnet demo)", s: 600 },
   { label: "1 day", s: 86400 },
   { label: "1 week", s: 604800 },
   { label: "30 days", s: 2592000 },
 ];
 
-function CreatePlan({ onCreated }: { onCreated: () => void }) {
+function CreatePlan({ onCreated, onClose }: { onCreated: (name: string) => void; onClose?: () => void }) {
   const tx = useTx();
   const { address } = useAccount();
   const [name, setName] = useState("Pro");
   const [business, setBusiness] = useState("");
-  const [price, setPrice] = useState("5");
-  const [period, setPeriod] = useState(2592000);
-  const grace = period >= 86400 * 7 ? 3 * 86400 : period >= 86400 ? 21600 : Math.floor(period * 0.66);
-  const graceText = grace >= 86400 ? `${grace / 86400} days` : grace >= 3600 ? `${grace / 3600} hours` : `${grace} seconds`;
-  const periodText = period === 2592000 ? "month" : period === 604800 ? "week" : period === 86400 ? "day" : period === 180 ? "3 minutes" : "minute";
+  const [price, setPrice] = useState("0.01");
+  const [period, setPeriod] = useState(180);
+  // Demo periods retry for two thirds of the period, in whole minutes; real ones for 6 hours or 3 days.
+  const grace = period >= 86400 * 7 ? 3 * 86400 : period >= 86400 ? 21600 : Math.floor((period * 2) / 3 / 60) * 60;
+  const graceText = duration(grace);
+  const periodText = period === 2592000 ? "month" : period === 604800 ? "week" : period === 86400 ? "day" : `${period / 60} minutes`;
   let units = 0n;
   try {
     units = parseUnits(price || "0", 6);
@@ -441,8 +496,12 @@ function CreatePlan({ onCreated }: { onCreated: () => void }) {
     units = 0n;
   }
   return (
-    <div className="card stack">
-      <h3>New plan</h3>
+    <div className="card stack create-plan">
+      <div className="row between">
+        <h3>New plan</h3>
+        {onClose ? <button className="btn sm ghost" onClick={onClose} aria-label="Close">Close</button> : null}
+      </div>
+      <p className="small muted" style={{ marginTop: -6 }}>On testnet, keep the price small: your test customers only have a little tUSD8.</p>
       <div className="grid-2" style={{ gap: 12 }}>
         <label className="field"><span>Plan name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
         <label className="field"><span>Business name</span><input className="input" value={business} onChange={(e) => setBusiness(e.target.value)} placeholder="Acme AI" maxLength={40} /></label>
@@ -459,8 +518,8 @@ function CreatePlan({ onCreated }: { onCreated: () => void }) {
         className="btn primary"
         disabled={!units || !name}
         run={() => tx("createPlan", [address, units, period, grace, JSON.stringify({ name, business: business || undefined })])}
-        onDone={onCreated}
-        pendingLabel="Confirm in your wallet…"
+        onDone={() => onCreated(name)}
+        pendingLabel="Creating on Aevum…"
       >
         Create plan
       </ActionButton>
@@ -476,7 +535,7 @@ function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
   const [secret, setSecret] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   const me = useApi<{ merchant: { api_key_hint?: string; webhook_url?: string } }>(token ? "/v1/merchant/me" : null, { token: token ?? undefined });
-  const deliveries = useApi<{ deliveries: { id: number; type: string; status: string; tries: number; last_code: number | null; last_error: string | null; created_at: number }[] }>(
+  const deliveries = useApi<{ deliveries: { id: number; type: string; status: string; tries: number; last_code: number | null; last_error: string | null; created_at: number; payload?: string }[] }>(
     token ? "/v1/merchant/deliveries" : null,
     { token: token ?? undefined, refetchMs: 8000 },
   );
@@ -501,11 +560,10 @@ function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
     sessionStorage.setItem(`renew:session:${who.toLowerCase()}`, r.token);
     setToken(r.token);
   };
-  const planId = plans[0]?.id ?? 1;
+  const [planId, setPlanId] = useState<number>(plans[0]?.id ?? 1);
 
   return (
     <section className="stack">
-      <h2>Developers</h2>
       {!token ? (
         <div className="card row between">
           <span className="small muted">Sign a message (no gas) to manage API keys and webhooks for this business.</span>
@@ -526,13 +584,19 @@ function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
             <div className="list" style={{ maxHeight: 240, overflowY: "auto" }}>
               {(deliveries.data?.deliveries ?? []).map((d) => (
                 <div key={d.id} className="row between small">
-                  <span className="mono">{d.type}</span>
-                  <span className={`pill ${d.status === "delivered" ? "good" : d.status === "failed" ? "bad" : "warn"}`}>{d.status}{d.last_code ? ` · ${d.last_code}` : ""}</span>
-                  <span className="tiny faint">{when(d.created_at)} · {d.tries} tries</span>
+                  <span className="mono">{d.type}{d.payload?.includes('"test":true') ? <span className="tiny muted"> (test)</span> : null}</span>
+                  <span className={`pill ${d.status === "delivered" ? "good" : d.status === "failed" ? "bad" : "warn"}`} title={d.last_error ?? undefined}>
+                    {d.status === "delivered" ? "delivered" : d.status === "failed" ? "gave up" : "retrying"}
+                    {d.last_code ? ` · your server said ${d.last_code}` : ""}
+                  </span>
+                  <span className="tiny faint">{when(d.created_at)} · {d.tries} {d.tries === 1 ? "try" : "tries"}</span>
                   {d.status !== "delivered" ? <ActionButton className="btn sm ghost" run={async () => { await api(`/v1/merchant/deliveries/${d.id}/retry`, { body: {}, token }); await deliveries.refetch(); }} pendingLabel="…">Retry</ActionButton> : null}
                 </div>
               ))}
-              {!deliveries.data?.deliveries.length ? <span className="small muted">No deliveries yet.</span> : null}
+              {!deliveries.data?.deliveries.length ? <span className="small muted">No deliveries yet. Save a URL, then press Send a test.</span> : null}
+              {deliveries.data?.deliveries.some((d) => d.last_code === 404) ? (
+                <span className="small muted">404 means your URL doesn&apos;t exist. On webhook.site, copy the unique URL it gives you (https://webhook.site/…), not the home page.</span>
+              ) : null}
             </div>
           </div>
           <div className="card stack">
@@ -542,8 +606,15 @@ function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
               {me.data?.merchant.api_key_hint ? "Replace key" : "Create key"}
             </ActionButton>
             {apiKey ? <div className="note info"><div className="stack" style={{ gap: 6 }}><span>Your key (shown once):</span><code style={{ wordBreak: "break-all" }}>{apiKey}</code></div></div> : null}
-            <h3 style={{ marginTop: 8 }}>Gate a feature</h3>
-            <Code>{`// Is this wallet paid up for plan ${planId}?
+            <div className="row between" style={{ marginTop: 8 }}>
+              <h3>Gate a feature</h3>
+              {plans.length > 1 ? (
+                <select className="input" style={{ width: "auto", minHeight: 34 }} value={planId} onChange={(e) => setPlanId(Number(e.target.value))} aria-label="Plan for the example">
+                  {plans.map((p) => <option key={p.id} value={p.id}>{p.metadata.name ?? `Plan ${p.id}`}</option>)}
+                </select>
+              ) : null}
+            </div>
+            <Code>{`// Is this wallet paid up for "${plans.find((p) => p.id === planId)?.metadata.name ?? "your plan"}" (plan id ${planId})?
 const r = await fetch(
   "https://renew.iamalikex.tech/api/v1/access?plan=${planId}&subscriber=" + wallet
 ).then((r) => r.json());

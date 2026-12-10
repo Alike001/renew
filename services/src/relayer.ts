@@ -151,10 +151,16 @@ export async function relay(ctx: Ctx, kind: string, call: Call, requester?: stri
   if (opts.expectRevertGas) {
     gas = (opts.expectRevertGas * 10n) / 13n;
   } else {
-    try {
-      await ctx.client.simulateContract({ ...call, account: wallet.account } as Parameters<typeof ctx.client.simulateContract>[0]);
-    } catch (e) {
-      throw explainRevert(e);
+    // Aevum's RPC is served by several nodes, and one may not have seen a transaction mined a
+    // moment ago (a top-up, a starter balance). A refusal is checked once more before it's believed.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await ctx.client.simulateContract({ ...call, account: wallet.account } as Parameters<typeof ctx.client.simulateContract>[0]);
+        break;
+      } catch (e) {
+        if (attempt >= 1) throw explainRevert(e);
+        await new Promise((res) => setTimeout(res, 3000));
+      }
     }
     gas = await ctx.client.estimateContractGas({ ...call, account: wallet.account } as Parameters<typeof ctx.client.estimateContractGas>[0]);
   }
@@ -178,14 +184,34 @@ export async function relay(ctx: Ctx, kind: string, call: Call, requester?: stri
   await ctx.env.DB.prepare("INSERT OR IGNORE INTO relays (tx_hash, kind, requester, status, created_at) VALUES (?, ?, ?, 'sent', ?)")
     .bind(hash, kind, requester ? lower(requester) : null, now())
     .run();
-  const receipt = await ctx.client.waitForTransactionReceipt({ hash, timeout: 60_000 });
+  const receipt = await waitReceipt(ctx, hash);
   await ctx.env.DB.prepare("UPDATE relays SET status = ? WHERE tx_hash = ?").bind(receipt.status, hash).run();
   if (receipt.status !== "success") {
     if (opts.expectRevertGas) return receipt;
     throw new RelayError(502, "Reverted", "The transaction reverted on chain.");
   }
-  await ingestLogs(ctx, receipt.logs);
+  // The cron indexer catches anything missed here, so a slow notice never fails a payment that went through.
+  await ingestLogs(ctx, receipt.logs).catch((e) => console.error("[relay] ingest", hash, e));
   return receipt;
+}
+
+/**
+ * Poll for the receipt ourselves. Aevum makes a block every few seconds, but its RPC sometimes drops a
+ * request; viem's watcher gives up on the first such error and the person saw "Something went wrong"
+ * for a transaction that had gone through. Here a dropped poll is just retried.
+ */
+export async function waitReceipt(ctx: Ctx, hash: Hash) {
+  const end = Date.now() + 120_000;
+  while (Date.now() < end) {
+    try {
+      const r = await ctx.client.getTransactionReceipt({ hash });
+      if (r) return r;
+    } catch {
+      // not mined yet, or the RPC dropped this poll
+    }
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+  throw new RelayError(504, "Pending", "Sent to Aevum, but it's taking longer than usual to confirm. Refresh in a minute: it will show up once it does.");
 }
 
 export async function relaySubscribe(ctx: Ctx, body: z.infer<typeof SubscribeBody>) {

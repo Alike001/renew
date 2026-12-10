@@ -213,7 +213,12 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
   const isMine = agent && a.policy.agent.toLowerCase() === agent.address.toLowerCase();
   const push = (l: Omit<LogLine, "at">) => setLog((x) => [{ ...l, at: Date.now() }, ...x].slice(0, 12));
 
-  const candidates = (plans.data?.plans ?? []).filter((p) => cfg && [cfg.demo.agentPlan, cfg.demo.monthlyPlan, cfg.demo.livePlan].includes(p.id));
+  // The demo plans, plus the cheapest live plans that fit the price limit, so both outcomes can be tried.
+  const all = (plans.data?.plans ?? []).filter((p) => p.active);
+  const demo = all.filter((p) => cfg && [cfg.demo.agentPlan, cfg.demo.monthlyPlan, cfg.demo.livePlan].includes(p.id));
+  const fits = all.filter((p) => !demo.includes(p) && BigInt(p.price) <= BigInt(a.policy.maxPrice)).sort((x, y) => Number(BigInt(x.price) - BigInt(y.price))).slice(0, 2);
+  const candidates = [...fits, ...demo].sort((x, y) => Number(BigInt(x.price) - BigInt(y.price)));
+  const over = (p: Plan) => BigInt(p.price) > BigInt(a.policy.maxPrice);
 
   async function agentSubscribe(p: Plan) {
     if (!agent || !cfg || !client) return;
@@ -268,10 +273,10 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
           variant="agent"
           issuer="Agent account"
           number={short(a.account)}
-          title={`Agent ${short(a.policy.agent)}`}
+          title={a.policy.revoked || /^0x0+$/.test(a.policy.agent) ? "No agent key" : `Agent ${short(a.policy.agent)}`}
           amount={usd(a.balance)}
           every={`balance · max ${usd(a.policy.maxPrice)} a period`}
-          stamp={a.policy.revoked ? { text: "Revoked", tone: "bad", sub: "the agent can't sign" } : null}
+          stamp={a.policy.revoked ? { text: "Revoked", tone: "bad", sub: "can't sign" } : null}
           closed={a.policy.revoked}
           footLeft={`${a.policy.maxSubscriptions} subscriptions max · ${a.policy.maxPeriods} periods`}
           footRight={`until ${when(a.policy.expiresAt)}`}
@@ -281,7 +286,7 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
       <div className="row">
         <ActionButton className="btn sm primary" run={() => renew.fundAgent(a.account as Address, 1_000_000n)} onDone={onChange} pendingLabel="Sign to fund…">Fund 1 tUSD8 (no gas)</ActionButton>
         {!a.policy.revoked ? (
-          <ActionButton className="btn sm danger" run={revoke} onDone={onChange} pendingLabel="Sign to revoke…" confirm="Revoke the agent? It won't be able to sign anything for this account again.">Revoke agent</ActionButton>
+          <ActionButton className="btn sm danger" run={revoke} onDone={onChange} pendingLabel="Sign to revoke…" confirm={{ title: "Revoke the agent?", body: "It won't be able to sign anything for this account again. Its money stays here, and you can withdraw it.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
         ) : null}
         <Proof tx={a.tx_hash} label="Created on chain" />
       </div>
@@ -293,7 +298,7 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
           <div className="row">
             {candidates.map((p) => (
               <button key={p.id} className="btn sm" disabled={busy !== null} onClick={() => agentSubscribe(p)}>
-                {busy === p.id ? <span className="spinner" /> : <BotIcon />} Subscribe to {p.metadata.name ?? `#${p.id}`} ({usd(p.price)}/{p.periodText})
+                {busy === p.id ? <span className="spinner" /> : <BotIcon />} Subscribe to {p.metadata.name ?? "a plan"} ({usd(p.price)}/{p.periodText}){over(p) ? <span className="tiny muted"> · over the limit</span> : null}
               </button>
             ))}
           </div>

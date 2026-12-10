@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api, useApi, type Notice, type SubDetail } from "@/lib/api";
 import { explain } from "@/lib/errors";
-import { short, usd, when } from "@/lib/format";
+import { clock, localTimes, short, usd, when } from "@/lib/format";
 import { addrUrl } from "@/lib/format";
 import { ArrowIcon, BellIcon, BlockIcon, CheckIcon, ExternalIcon } from "@/components/Icons";
-import { Amount, Countdown, Proof, StatusPill, Timeline, TimelineLegend, useChainClock, useFresh } from "@/components/ui";
+import { Amount, Countdown, LiveStatusPill, Proof, Timeline, TimelineLegend, useChainClock, useFresh } from "@/components/ui";
 import { RenewCard } from "@/components/RenewCard";
 import { SubCard } from "@/components/SubCard";
 
@@ -156,9 +156,12 @@ export default function TryPage() {
       ),
       action:
         current === 3 ? (
-          <button className="btn primary" onClick={() => act("top-up", "top-up")} disabled={!!busy}>
-            {busy === "top-up" ? <><span className="spinner" /> Topping up and paying…</> : "Top up 0.05 and pay now"}
-          </button>
+          <div className="stack" style={{ gap: 6 }}>
+            <button className="btn primary" onClick={() => act("top-up", "top-up")} disabled={!!busy}>
+              {busy === "top-up" ? <><span className="spinner" /> Topping up and paying…</> : "Top up 0.05 and pay now"}
+            </button>
+            {c2 && c2.graceEndsAt > now ? <span className="small muted">Grace window: <b className="num">{clock(c2.graceEndsAt - now)}</b> left. After that the period is skipped, as it would be for a real subscriber.</span> : null}
+          </div>
         ) : null,
       proof: stepTx("paid_now"),
     },
@@ -260,7 +263,7 @@ export default function TryPage() {
           <div className="card stack">
             <div className="row between">
               <h3>The tour wallet</h3>
-              {s ? <StatusPill status={s.status} /> : <span className="pill slate">Not started</span>}
+              {s ? <LiveStatusPill status={s.status} cells={cells} /> : <span className="pill slate">Not started</span>}
             </div>
             {t ? (
               <>
@@ -300,7 +303,7 @@ export default function TryPage() {
                       <strong className="small">{n.title}</strong>
                       <span className="tiny faint">{when(n.created_at, true)}</span>
                     </div>
-                    <span className="small muted">{n.body}</span>
+                    <span className="small muted">{localTimes(n.body)}</span>
                   </div>
                 ))}
               </div>

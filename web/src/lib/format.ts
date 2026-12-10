@@ -39,3 +39,28 @@ export function clock(seconds: number): string {
 export const every = (periodText: string) => (/^\d/.test(periodText) ? `every ${periodText}` : `every ${periodText}`);
 
 export const planName = (p?: { metadata?: { name?: string } } | null, id?: number) => p?.metadata?.name ?? (id != null ? `Plan #${id}` : "Plan");
+
+/**
+ * Notices are written once on the server, in UTC ("10 Dec, 09:15 UTC"), because Telegram has no
+ * idea where the reader is. On the web we know: show those times in the viewer's own clock.
+ */
+export function localTimes(text: string): string {
+  return text.replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec),? (\d{2}):(\d{2})(?::(\d{2}))? UTC\b/g, (m, d, mon, hh, mm) => {
+    const y = new Date().getUTCFullYear();
+    const ms = Date.UTC(y, MONTHS.indexOf(mon), Number(d), Number(hh), Number(mm));
+    if (Number.isNaN(ms)) return m;
+    return when(Math.floor(ms / 1000));
+  });
+}
+
+/** 118 → "2 minutes", 21600 → "6 hours", 259200 → "3 days". */
+export function duration(seconds: number): string {
+  const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  if (seconds >= 86400 && seconds % 86400 < 3600) return unit(Math.round(seconds / 86400), "day");
+  if (seconds >= 3600) return unit(Math.round(seconds / 3600), "hour");
+  if (seconds >= 60) return unit(Math.round(seconds / 60), "minute");
+  return unit(seconds, "second");
+}
+
+/** Money for headline numbers: always two decimals (2.239745 → "2.24"). */
+export const usd2 = (v: string | bigint | null | undefined) => (v == null ? "—" : (Number(BigInt(v)) / 1e6).toFixed(2));

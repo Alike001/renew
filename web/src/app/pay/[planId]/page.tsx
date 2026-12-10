@@ -10,7 +10,7 @@ import { api, useApi, useConfig, type Plan, type SubDetail } from "@/lib/api";
 import { useRenew } from "@/lib/actions";
 import { chain, FAUCET_URL } from "@/lib/env";
 import { explain } from "@/lib/errors";
-import { planName, short, usd, when } from "@/lib/format";
+import { duration, planName, short, usd, when } from "@/lib/format";
 import { ArrowIcon, CheckIcon, ShieldIcon } from "@/components/Icons";
 import { Amount, ConsentCard, Proof, useChainClock } from "@/components/ui";
 import { RenewCard } from "@/components/RenewCard";
@@ -53,7 +53,8 @@ export default function PayPage() {
     try {
       const r = await api<{ txHash: string }>("/v1/starter", { method: "POST", body: { address: renew.address } });
       setGift(r);
-      await balance.refetch();
+      await Promise.all([balance.refetch(), starter.refetch()]);
+      setTimeout(() => setGift(null), 6000);
     } catch (e) {
       setErr(explain(e));
     } finally {
@@ -74,6 +75,8 @@ export default function PayPage() {
   const price = p ? BigInt(p.price) : 0n;
   const bal = balance.data;
   const short_ = bal !== undefined && bal < price;
+  // The free starter balance only helps if it covers the first payment.
+  const starterHelps = !!starter.data?.eligible && !gift && (bal ?? 0n) + BigInt(starter.data.amount) >= price;
 
   async function subscribe() {
     if (!p) return;
@@ -100,6 +103,7 @@ export default function PayPage() {
               <div className="row" style={{ gap: 14 }}>
                 <Amount value={p.price} big />
                 <span className="muted">every {p.periodText}</span>
+                {p.period < 3600 ? <span className="pill slate" title="Real plans renew monthly">Demo: renews every {p.periodText}</span> : null}
                 {!p.active ? <span className="pill warn">Paused by the business</span> : null}
               </div>
             ) : null}
@@ -137,7 +141,7 @@ export default function PayPage() {
                   />
                 )}
               </div>
-              <ConsentCard business={business} plan={planName(p)} price={p.price} periodText={p.periodText} graceText={p.graceText} periods={periods} signed={!!done} />
+              <ConsentCard business={business} plan={planName(p)} price={p.price} periodText={p.periodText} graceText={duration(p.grace)} periods={periods} signed={!!done} />
             </>
           ) : null}
         </section>
@@ -185,7 +189,7 @@ export default function PayPage() {
                   {bal !== undefined ? (
                     <div className="row between small"><span className="muted">Your balance</span><span className="num">{usd(bal)} tUSD8</span></div>
                   ) : null}
-                  {short_ && starter.data?.eligible ? (
+                  {short_ && starterHelps && starter.data ? (
                     <div className="note info">
                       <div className="stack" style={{ gap: 8 }}>
                         <span>You need <b>{usd(price)} tUSD8</b> for the first payment. Your first one is on us: Renew sends this wallet <b>{usd(starter.data.amount)} tUSD8</b>, once, so you can try it now.</span>
@@ -195,11 +199,13 @@ export default function PayPage() {
                   ) : short_ ? (
                     <div className="note warn">
                       <div>
-                        You need <b>{usd(price)} tUSD8</b> for the first payment and have <b>{usd(bal ?? 0n)}</b>. {starter.data?.message ? `${starter.data.message} ` : ""}Get test tUSD8 from the <a href={FAUCET_URL} target="_blank" rel="noreferrer">QDay faucet</a>, then come back.
+                        You need <b>{usd(price)} tUSD8</b> for the first payment and have <b>{usd(bal ?? 0n)}</b>.{" "}
+                        {starter.data?.eligible && !starterHelps ? `This plan costs more than Renew's free starter balance (${usd(starter.data.amount)} tUSD8), so it can't cover it. ` : starter.data?.message ? `${starter.data.message} ` : ""}
+                        Get test tUSD8 from the <a href={FAUCET_URL} target="_blank" rel="noreferrer">QDay faucet</a>, or try the <Link href="/pay/4">0.10 demo plan</Link>.
                       </div>
                     </div>
                   ) : null}
-                  {gift ? <div className="note good"><div>Starter balance sent. <Proof tx={gift.txHash} label="See it on chain" /></div></div> : null}
+                  {gift ? <div className="note good fade-msg" style={{ display: "flex" }}><div>Starter balance sent. Now press Subscribe. <Proof tx={gift.txHash} label="See it on chain" /></div></div> : null}
                   <button className="btn primary lg block" onClick={subscribe} disabled={!!busy || !p || !p.active || short_}>
                     {busy ? <><span className="spinner" /> Waiting for your wallet…</> : renew.onChain ? "Subscribe" : "Switch to Aevum and subscribe"}
                   </button>

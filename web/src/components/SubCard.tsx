@@ -3,6 +3,7 @@
 import type { Subscription, TimelineCell } from "@/lib/api";
 import { clock, usd } from "@/lib/format";
 import { RenewCard, type RenewCardProps } from "./RenewCard";
+import { shownStatus } from "./ui";
 
 const STAMP: Record<Subscription["status"], RenewCardProps["stamp"]> = {
   Active: null,
@@ -26,9 +27,9 @@ export function SubCard({ sub, cells, now, stamp, variant }: { sub: Subscription
       amount={usd(sub.price)}
       every={`every ${sub.periodText} · up to ${sub.maxPeriods}`}
       pips={cells?.map((c) => c.state) ?? undefined}
-      stamp={stamp !== undefined ? stamp : STAMP[sub.status]}
+      stamp={stamp !== undefined ? stamp : shownStatus(sub.status, cells) === "Renewing" ? null : STAMP[sub.status]}
       closed={closed}
-      footLeft={left != null ? (left === 0 ? "Renewing now…" : `Next in ${clock(left)}`) : closed ? "Closed" : "No more renewals"}
+      footLeft={left != null ? (left === 0 ? (shownStatus(sub.status, cells) === "PastDue" ? "Failed, retrying…" : "Renewing now…") : `Next in ${clock(left)}`) : closed ? "Closed" : "No more renewals"}
       footRight={`${paid} of ${sub.maxPeriods} paid`}
     />
   );
