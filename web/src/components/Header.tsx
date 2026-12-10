@@ -9,6 +9,7 @@ import { GitHubIcon, Logo } from "./Icons";
 const links = [
   { href: "/try", label: "Try it free", cls: "try" },
   { href: "/me", label: "My subscriptions" },
+  { href: "/explore", label: "Explore" },
   { href: "/merchant", label: "For business" },
   { href: "/agents", label: "AI agents" },
   { href: "/proof", label: "Proof" },
@@ -51,6 +52,7 @@ export function Footer() {
             <h4>Use</h4>
             <Link href="/try">Try it free, no wallet</Link>
             <Link href="/me">My subscriptions</Link>
+            <Link href="/explore">Businesses that take Renew</Link>
             <Link href="/demo/writer">Quill, a demo app</Link>
           </div>
           <div>

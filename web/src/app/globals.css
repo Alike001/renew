@@ -855,3 +855,15 @@ main.receipt-page { align-items: center; padding-top: 48px; }
 .inbox-item summary { display: flex; gap: 10px; align-items: center; cursor: pointer; flex-wrap: wrap; }
 .inbox-item pre { background: var(--ink); color: #f4f1ea; padding: 10px; border-radius: 8px; overflow-x: auto; margin: 8px 0 4px; }
 .sm-select { width: auto; padding: 6px 10px; height: 34px; font-size: 13px; }
+.amount-field { display: inline-flex; align-items: center; gap: 6px; }
+.amount-field .input { width: 90px; height: 34px; padding: 6px 10px; font-size: 13px; }
+.past-agents summary { cursor: pointer; list-style: none; }
+.past-agents summary::-webkit-details-marker { display: none; }
+
+/* ---------- explore ---------- */
+.biz-card { justify-content: space-between; }
+.biz-plans { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.biz-plans li { border-bottom: 1px dashed var(--line); padding-bottom: 6px; }
+.biz-plans li { flex-wrap: nowrap; gap: 10px; }
+.biz-plans li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.biz-plans li > span:last-child { white-space: nowrap; }

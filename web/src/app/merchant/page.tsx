@@ -234,6 +234,7 @@ function Dashboard({ who, own }: { who: Address; own: boolean }) {
             {flash ? <div className="note good fade-msg" style={{ display: "flex", animationDuration: "7s" }} role="status"><div>{flash}</div></div> : null}
             {own && (creating || !plans.data?.plans.length) ? (
               <CreatePlan
+                defaultBusiness={plans.data?.plans.find((x) => x.metadata.business)?.metadata.business ?? ""}
                 onClose={plans.data?.plans.length ? () => setCreating(false) : undefined}
                 onCreated={async (name) => {
                   await plans.refetch();
@@ -479,11 +480,12 @@ const PERIODS = [
   { label: "30 days", s: 2592000 },
 ];
 
-function CreatePlan({ onCreated, onClose }: { onCreated: (name: string) => void; onClose?: () => void }) {
+function CreatePlan({ onCreated, onClose, defaultBusiness = "" }: { onCreated: (name: string) => void; onClose?: () => void; defaultBusiness?: string }) {
   const tx = useTx();
   const { address } = useAccount();
   const [name, setName] = useState("Pro");
-  const [business, setBusiness] = useState("");
+  // Prefilled from the business's earlier plans, so each plan shows the same name to customers.
+  const [business, setBusiness] = useState(defaultBusiness);
   const [sent, setSent] = useState(false);
   const [price, setPrice] = useState("0.01");
   const [period, setPeriod] = useState(180);
@@ -606,6 +608,8 @@ function Developers({ who, plans }: { who: Address; plans: Plan[] }) {
           <span className="small muted">Sign a message (no gas) to manage API keys and webhooks for this business.</span>
           <ActionButton className="btn primary" run={signIn} pendingLabel="Sign in your wallet…">Sign in as this business</ActionButton>
         </div>
+      ) : !me.data ? (
+        <Empty>Loading your webhook and API settings…</Empty>
       ) : (
         <div className="grid-2">
           <div className="card stack">

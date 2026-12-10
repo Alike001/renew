@@ -45,6 +45,11 @@ export default function AgentsPage() {
   const renew = useRenew();
   const agent = useDemoAgent();
   const accounts = useApi<{ accounts: AgentAccount[] }>(renew.address ? `/v1/agents?owner=${renew.address}` : null, { refetchMs: 8000 });
+  // Revoked accounts with nothing left in them are folded away, so the page leads with what's in use.
+  const all = accounts.data?.accounts ?? [];
+  const isPast = (a: AgentAccount) => a.policy.revoked && BigInt(a.balance || "0") === 0n;
+  const current = all.filter((a) => !isPast(a));
+  const past = all.filter(isPast);
 
   return (
     <main className="shell">
@@ -66,12 +71,22 @@ export default function AgentsPage() {
 
       <div className="split">
         <div className="stack-lg">
-          {renew.isConnected ? (
-            accounts.data?.accounts.length ? (
-              accounts.data.accounts.map((a) => <AccountCard key={a.account} a={a} agent={agent} onChange={() => accounts.refetch()} />)
-            ) : accounts.isLoading ? <Empty>Loading…</Empty> : null
-          ) : null}
+          {renew.isConnected && accounts.isLoading && !accounts.data ? <Empty>Loading…</Empty> : null}
+          {renew.isConnected
+            ? current.map((a) => <AccountCard key={a.account} a={a} agent={agent} onChange={() => accounts.refetch()} />)
+            : null}
           {renew.isConnected ? <CreateAccount agent={agent} onCreated={() => accounts.refetch()} /> : null}
+          {renew.isConnected && past.length ? (
+            <details className="card past-agents">
+              <summary className="row between">
+                <strong>Past agent accounts ({past.length})</strong>
+                <span className="small muted">revoked, nothing left in them</span>
+              </summary>
+              <div className="stack-lg" style={{ marginTop: 14 }}>
+                {past.map((a) => <AccountCard key={a.account} a={a} agent={agent} onChange={() => accounts.refetch()} />)}
+              </div>
+            </details>
+          ) : null}
         </div>
         <aside className="stack">
           <div className="card stack">
@@ -256,6 +271,23 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
 
   const revoke = () => renew.ownerExecute(a.account as Address, a.account as Address, encodeFunctionData({ abi: agentAccountAbi, functionName: "revokeAgent" }));
   const [fundAmount, setFundAmount] = useState("1");
+  const fundOk = /^\d*(\.\d{0,6})?$/.test(fundAmount) && Number(fundAmount) > 0;
+  // Bring a revoked account back: same limits, a fresh 30 days, and this browser's agent key.
+  const newKey = async () => {
+    if (!agent || !client) throw new Error("Still loading.");
+    const b = await client.getBlock();
+    const p = a.policy;
+    const policy = {
+      agent: agent.address,
+      expiresAt: Number(b.timestamp) + 30 * 86400,
+      minPeriod: p.minPeriod,
+      maxPeriods: p.maxPeriods,
+      maxSubscriptions: p.maxSubscriptions,
+      maxPrice: BigInt(p.maxPrice),
+      maxAllowance: BigInt(p.maxAllowance),
+    };
+    return renew.ownerExecute(a.account as Address, a.account as Address, encodeFunctionData({ abi: agentAccountAbi, functionName: "setPolicy", args: [policy] } as never));
+  };
   const cfgToken = cfg?.token as Address | undefined;
   const cfgRenew = cfg?.renew as Address | undefined;
   const isOwner = !!renew.address && renew.address.toLowerCase() === a.owner.toLowerCase();
@@ -307,12 +339,16 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
           <div className="row">
             {!a.policy.revoked ? (
               <>
-                <select className="input sm-select" value={fundAmount} onChange={(e) => setFundAmount(e.target.value)} aria-label="Amount to add">
-                  {["0.10", "0.50", "1", "2"].map((v) => <option key={v} value={v}>{v} tUSD8</option>)}
-                </select>
-                <ActionButton className="btn sm primary" run={() => renew.fundAgent(a.account as Address, parseUnits(fundAmount, 6))} onDone={onChange} pendingLabel="Sign in your wallet…" doneLabel="Added">Add to the account (no gas)</ActionButton>
+                <label className="amount-field">
+                  <input className="input num" inputMode="decimal" value={fundAmount} onChange={(e) => setFundAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Amount to add, in tUSD8" />
+                  <span className="tiny muted">tUSD8</span>
+                </label>
+                <ActionButton className="btn sm primary" disabled={!fundOk} run={() => renew.fundAgent(a.account as Address, parseUnits(fundAmount, 6))} onDone={onChange} pendingLabel="Sign in your wallet…" doneLabel="Added">Add to the account (no gas)</ActionButton>
                 <ActionButton className="btn sm danger" run={revoke} onDone={onChange} pendingLabel="Sign to revoke…" confirm={{ title: "Revoke the agent?", body: "Its key stops working at once: it can't start or change anything. Money already in the account stays there until you withdraw it, and subscriptions it started keep renewing until you cancel them.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
               </>
+            ) : null}
+            {a.policy.revoked && agent ? (
+              <ActionButton className="btn sm primary" run={newKey} onDone={onChange} pendingLabel="Sign in your wallet…" doneLabel="Agent is back" confirm={{ title: "Give this account a new agent key?", body: "The account comes back with the same limits for another 30 days, signed by this browser's demo agent. Its money and history stay as they are.", yes: "Use a new key" }}>Give it a new agent key</ActionButton>
             ) : null}
             {balance > 0n && cfgToken ? (
               <ActionButton className="btn sm" run={withdraw} onDone={onChange} pendingLabel="Sign to withdraw…" doneLabel="Sent to your wallet" confirm={{ title: `Withdraw ${usd(a.balance)} tUSD8?`, body: `It goes back to your wallet ${short(a.owner)}. Subscriptions paid from this account will fail until it's topped up again.`, yes: "Withdraw" }}>Withdraw {usd(a.balance)} to my wallet</ActionButton>
@@ -324,7 +360,9 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
           </div>
           <p className="tiny muted">
             {a.policy.revoked
-              ? "The agent can't sign any more. The account's money is still yours: withdraw it back to your wallet whenever you like."
+              ? balance > 0n
+                ? "The agent can't sign any more. The account's money is still yours: withdraw it to your wallet, or give the account a new agent key to use it again."
+                : "The agent can't sign any more. Give the account a new agent key to use it again, or leave it closed."
               : "Money you add sits in this account, which only you control. Its agent can spend it only inside the rules above, and you can withdraw what's left at any time."}
           </p>
         </div>
