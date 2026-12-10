@@ -386,25 +386,23 @@ function AccountCard({ a, agent, onChange }: { a: AgentAccount; agent: PrivateKe
             {!revoked ? (
               <div className="stack" style={{ gap: 6 }}>
                 <span className="label">Add money</span>
-                <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                  <label className="amount-field">
-                    <input className="input num" inputMode="decimal" value={fundAmount} onChange={(e) => setFundAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Amount to add, in tUSD8" />
-                    <span className="tiny muted">tUSD8</span>
-                  </label>
-                  <ActionButton className="btn sm primary" disabled={!fundOk} run={() => renew.fundAgent(a.account as Address, parseUnits(fundAmount, 6))} onDone={after({ balance: (bal + parseUnits(fundAmount || "0", 6)).toString() })} pendingLabel="Sign…" doneLabel="Added">Add (no gas)</ActionButton>
-                </div>
+                <label className="amount-field wide">
+                  <input className="input num" inputMode="decimal" value={fundAmount} onChange={(e) => setFundAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Amount to add, in tUSD8" />
+                  <span className="tiny muted">tUSD8</span>
+                </label>
+                <ActionButton key="fund" className="btn sm primary block" disabled={!fundOk} run={() => renew.fundAgent(a.account as Address, parseUnits(fundAmount, 6))} onDone={after({ balance: (bal + parseUnits(fundAmount || "0", 6)).toString() })} pendingLabel="Sign in your wallet…" doneLabel="Added">Add {fundOk ? fundAmount : ""} tUSD8 (no gas)</ActionButton>
               </div>
             ) : null}
             {bal > 0n && cfgToken ? (
-              <ActionButton className="btn sm block" run={withdraw} onDone={after({ balance: "0" })} pendingLabel="Sign to withdraw…" doneLabel="Sent to your wallet" confirm={{ title: `Withdraw ${usd(shownBalance)} tUSD8?`, body: `It goes back to your wallet ${short(a.owner)}. Subscriptions paid from this account will fail until it's topped up again.`, yes: "Withdraw", tone: "neutral" }}>Withdraw {usd(shownBalance)} to my wallet</ActionButton>
+              <ActionButton key="withdraw" className="btn sm block" run={withdraw} onDone={after({ balance: "0" })} pendingLabel="Sign to withdraw…" doneLabel="Sent to your wallet" confirm={{ title: `Withdraw ${usd(shownBalance)} tUSD8?`, body: `It goes back to your wallet ${short(a.owner)}. Subscriptions paid from this account will fail until it's topped up again.`, yes: "Withdraw", tone: "neutral" }}>Withdraw {usd(shownBalance)} to my wallet</ActionButton>
             ) : null}
             {openSubs.length && cfgRenew ? (
-              <ActionButton className="btn sm block" run={cancelAll} onDone={() => { subs.refetch(); onChange(); }} pendingLabel="Sign to cancel…" doneLabel="Cancelled" confirm={{ title: `Cancel ${openSubs.length === 1 ? "its subscription" : `its ${openSubs.length} subscriptions`}?`, body: "Nothing more can be charged for them. One signature each, no gas.", yes: "Cancel them" }}>Cancel its subscriptions</ActionButton>
+              <ActionButton key="cancel" className="btn sm block" run={cancelAll} onDone={() => { subs.refetch(); onChange(); }} pendingLabel="Sign to cancel…" doneLabel="Cancelled" confirm={{ title: `Cancel ${openSubs.length === 1 ? "its subscription" : `its ${openSubs.length} subscriptions`}?`, body: "Nothing more can be charged for them. One signature each, no gas.", yes: "Cancel them" }}>Cancel its subscriptions</ActionButton>
             ) : null}
             {!revoked ? (
-              <ActionButton className="btn sm danger block" run={revoke} onDone={after({ revoked: true })} pendingLabel="Sign to revoke…" doneLabel="Agent revoked" confirm={{ title: "Revoke the agent?", body: "Its key stops working at once: it can't start or change anything. Money already in the account stays there until you withdraw it, and subscriptions it started keep renewing until you cancel them.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
+              <ActionButton key="revoke" className="btn sm danger block" run={revoke} onDone={after({ revoked: true })} pendingLabel="Sign to revoke…" doneLabel="Agent revoked" confirm={{ title: "Revoke the agent?", body: "Its key stops working at once: it can't start or change anything. Money already in the account stays there until you withdraw it, and subscriptions it started keep renewing until you cancel them.", yes: "Yes, revoke it" }}>Revoke agent</ActionButton>
             ) : agent ? (
-              <ActionButton className="btn sm primary block" run={newKey} onDone={after({ revoked: false, agent: agent.address })} pendingLabel="Sign in your wallet…" doneLabel="Agent is back" confirm={{ title: "Give this account a new agent key?", body: "The account comes back with the same limits for another 30 days, signed by this browser's demo agent. Its money and history stay as they are.", yes: "Use a new key", tone: "neutral" }}>Give it a new agent key</ActionButton>
+              <ActionButton key="newkey" className="btn sm primary block" run={newKey} onDone={after({ revoked: false, agent: agent.address })} pendingLabel="Sign in your wallet…" doneLabel="Agent is back" confirm={{ title: "Give this account a new agent key?", body: "The account comes back with the same limits for another 30 days, signed by this browser's demo agent. Its money and history stay as they are.", yes: "Use a new key", tone: "neutral" }}>Give it a new agent key</ActionButton>
             ) : null}
             <p className="tiny muted" style={{ margin: 0 }}>
               {revoked

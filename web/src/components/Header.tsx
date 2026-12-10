@@ -1,10 +1,10 @@
 "use client";
 
-import { ConnectButton } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { repoUrl } from "@/lib/env";
 import { GitHubIcon, Logo } from "./Icons";
+import { WalletMenu } from "./WalletMenu";
 
 const links = [
   { href: "/try", label: "Try it free", cls: "try" },
@@ -33,7 +33,7 @@ export function Header() {
           ))}
         </nav>
         <a className="gh" href={repoUrl} target="_blank" rel="noreferrer" aria-label="Renew on GitHub"><GitHubIcon /></a>
-        <ConnectButton showBalance={false} chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "address" }} label="Connect wallet" />
+        <WalletMenu />
       </div>
     </header>
   );

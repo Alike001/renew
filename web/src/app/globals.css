@@ -912,3 +912,25 @@ main.receipt-page { align-items: center; padding-top: 48px; }
   .past-agents summary { flex-wrap: wrap; gap: 4px; }
   .agent-acct { padding: 16px; }
 }
+
+/* ---------- wallet menu ---------- */
+.wwrap { position: relative; }
+.wbtn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 8px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; white-space: nowrap; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.wbtn:hover { border-color: #cfc9bc; }
+.wbtn.connect { background: var(--ink); color: #fff; border-color: var(--ink); padding: 0 16px; }
+.wbtn.wrong { background: var(--bad-bg); color: var(--bad); border-color: var(--bad-line); padding: 0 14px; }
+.wmark { display: inline-block; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.wmenu { position: absolute; right: 0; top: calc(100% + 8px); width: 290px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 20px 50px -18px rgba(0,0,0,.35); padding: 14px; display: flex; flex-direction: column; gap: 12px; z-index: 60; animation: fadeup .15s ease-out; }
+.wmenu-head { display: flex; align-items: center; gap: 10px; }
+.wmenu-bal { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; background: var(--paper-2, #f4f1ea); }
+.wmenu-links { display: flex; flex-direction: column; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 6px 0; }
+.wmenu-links a { padding: 8px 6px; border-radius: 8px; font-size: 14px; color: var(--ink); text-decoration: none; }
+.wmenu-links a:hover { background: var(--paper-2, #f4f1ea); }
+.wmenu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wmenu-row .btn { justify-content: center; }
+.wmenu-out { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--bad); padding: 6px; border-radius: 8px; cursor: pointer; text-align: center; }
+.wmenu-out:hover { background: var(--bad-bg); }
+@media (max-width: 720px) { .waddr { display: none; } .wmenu { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; } }
+.live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px rgba(31,138,76,.15); }
+.amount-field.wide { display: flex; width: 100%; }
+.amount-field.wide .input { flex: 1; width: auto; }
