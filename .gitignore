@@ -37,3 +37,6 @@ services/.data/
 services/.live.vars
 mcp/dist/
 .vercel
+
+# Demo video production (local only)
+video/

@@ -35,7 +35,7 @@ Built for **Aevum Builder Challenge #1** (QDay × DoraHacks) · track **Decentra
 | **Safety** | Never more than the signed price, never twice in a period, never after cancel, never past the agreed periods, no back-charging. Each rule has a test that tries to break it ([SECURITY.md](docs/SECURITY.md)) |
 | **AI agents** | An ERC-1271 account per agent, with its own balance and a policy: top price, periods, number of subscriptions, expiry. The account checks the policy on every signature. Works in Claude through the [Renew MCP server](mcp/README.md) |
 | **Aevum pieces** | tUSD8 `permit` (EIP-2612 and its ERC-1271 `bytes` form), EIP-3009 `transferWithAuthorization`, EIP-712 mandates, CREATE2 agent accounts, the Aevum explorer's decoded errors ([Built on Aevum](#built-on-aevum)) |
-| **Proof** | Verified contracts on Aevum testnet, 20+ renewals nobody clicked, a refused charge you can open, an agent run through MCP ([Proof](#proof)) · 46 contract tests, 24 unit tests, 8 end-to-end tests |
+| **Proof** | Verified contracts on Aevum testnet, 140+ renewals nobody clicked, 13 failed payments recovered, a refused charge you can open, an agent run through MCP ([Proof](#proof)) · 46 contract tests (fuzzing included) plus 4 against the real tUSD8 on a fork, 24 unit tests, 8 end-to-end tests |
 | **Live** | App at [renew.iamalikex.tech](https://renew.iamalikex.tech) (Vercel) · API on Cloudflare Workers + D1 · a heartbeat subscription renews every 30 minutes, so there's always a recent renewal to look at |
 
 ## The problem
@@ -94,7 +94,7 @@ The live tour ran subscription #4 on production. Every step happened on Aevum te
 
 ## Demo video
 
-**[Watch the demo](#)** (link added at submission). Four minutes: the problem, the live tour, a wallet checkout, the business dashboard, an agent in Claude refused by its own rules, and the code.
+**[Watch the demo](#)** (link added at submission). Four minutes, all real footage from Aevum testnet: why naira cards fail on renewal day, a whole subscription life on the live tour (renew, fail, recover, cancel, refused charge), a wallet checkout and Quill unlocking, Explore and the business dashboard, signed webhooks, an agent account subscribing inside its limit and refused over it, then the proof page and the tests.
 
 ## How it works
 
@@ -248,24 +248,49 @@ Read first: [`Renew.sol`](contracts/src/Renew.sol), [`AgentAccount.sol`](contrac
 
 ## Run it locally
 
-Requirements: Node 22+, pnpm 10, Foundry.
+Requirements: Node 22+, pnpm 10. Foundry only for the contracts and the local chain.
+
+### 1. The app in two minutes (no keys, no chain setup)
+
+The web app talks to the live Renew API on Aevum testnet, so you only run the front end:
 
 ```bash
+git clone --recursive https://github.com/Alike001/renew.git && cd renew
 pnpm install
-make build && make test            # contracts: 46 tests
-pnpm --filter @renew/services test # services: unit tests
+cp web/.env.example web/.env.local   # already points at the live API and chain 44005
+pnpm --filter web dev                # http://localhost:3000
+```
 
-# Full stack on a local fork of Aevum (real tUSD8, no funds needed)
-make fork                          # terminal 1: chain 440050 on :8555
-make deploy-fork                   # terminal 2
-cp services/.dev.vars.example services/.dev.vars   # fill in the fork addresses + test keys
-pnpm --filter @renew/services build:node && node services/dist/node.mjs   # API on :8799
-pnpm --filter @renew/services e2e  # 8 end-to-end tests
+Everything works as on [renew.iamalikex.tech](https://renew.iamalikex.tech): the live tour on `/try`, Explore, checkout with your own wallet, the business dashboard and agent accounts.
 
-# Web app
-cp web/.env.example web/.env.local  # RENEW_API_URL=http://localhost:8799, NEXT_PUBLIC_CHAIN_ID=440050
+### 2. The contract tests
+
+```bash
+make install                       # Solidity libraries (git submodules) and JS packages
+make build && make test            # 46 tests, fuzzing included
+make test-fork                     # 4 tests against the real tUSD8 on a fork of Aevum
+pnpm --filter @renew/services test # API unit tests
+```
+
+### 3. The whole stack on your machine (local fork of Aevum, real tUSD8, no funds needed)
+
+```bash
+make fork                          # terminal 1: chain 440050 on :8555; prints 10 funded test accounts
+make deploy-fork                   # terminal 2: addresses land in contracts/deployments/440050.json
+cp services/.dev.vars.example services/.dev.vars
+#   RENEW_ADDRESS, FACTORY_ADDRESS, START_BLOCK: from contracts/deployments/440050.json
+#   RELAYER_PRIVATE_KEY, BILLING_PRIVATE_KEY: two of the test keys `make fork` printed (local only)
+#   SESSION_SECRET: any long random string, e.g. `openssl rand -hex 32`
+make deal TO=<an address you test with>     # gives it 100 tUSD8 and gas on the fork
+pnpm --filter @renew/services build:node && node services/dist/node.mjs   # API on :8799, billing every 30 s
+pnpm --filter @renew/services e2e  # 8 end-to-end tests against it
+
+# Web app against the local API
+cp web/.env.example web/.env.local  # then set RENEW_API_URL=http://localhost:8799 and NEXT_PUBLIC_CHAIN_ID=440050
 pnpm --filter web dev
 ```
+
+Add the fork to your wallet as network `http://127.0.0.1:8555`, chain ID `440050`.
 
 ### Environment variables
 
