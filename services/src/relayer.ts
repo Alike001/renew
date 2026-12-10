@@ -144,6 +144,26 @@ export interface SendOptions {
   expectRevertGas?: bigint;
 }
 
+/**
+ * Hand out the next nonce for a wallet: the larger of what the chain reports and what we last gave out.
+ * If we're more than 4 ahead of the chain, or nothing was sent for a minute, a send must have failed
+ * and left a gap, so start again from the chain's count.
+ */
+export async function nextNonce(ctx: Ctx, address: Address): Promise<number> {
+  const chain = await ctx.client.getTransactionCount({ address, blockTag: "pending" });
+  const at = now();
+  const row = await ctx.env.DB.prepare(
+    `INSERT INTO nonces (address, next, at) VALUES (?1, ?2 + 1, ?3)
+     ON CONFLICT(address) DO UPDATE SET
+       next = (CASE WHEN nonces.at < ?3 - 60 OR ?2 > nonces.next OR nonces.next > ?2 + 4 THEN ?2 ELSE nonces.next END) + 1,
+       at = ?3
+     RETURNING next - 1 AS n`,
+  )
+    .bind(lower(address), chain, at)
+    .first<{ n: number }>();
+  return row?.n ?? chain;
+}
+
 /** Simulate, send (legacy tx, retry on nonce races), wait, and index the receipt. */
 export async function relay(ctx: Ctx, kind: string, call: Call, requester?: string, opts: SendOptions = {}) {
   const wallet = walletFor(ctx, opts.role ?? "relayer");
@@ -153,16 +173,17 @@ export async function relay(ctx: Ctx, kind: string, call: Call, requester?: stri
   } else {
     // Aevum's RPC is served by several nodes, and one may not have seen a transaction mined a
     // moment ago (a top-up, a starter balance). A refusal is checked once more before it's believed.
+    // The gas estimate can land on yet another node, so it is retried together with the check.
     for (let attempt = 0; ; attempt++) {
       try {
         await ctx.client.simulateContract({ ...call, account: wallet.account } as Parameters<typeof ctx.client.simulateContract>[0]);
+        gas = await ctx.client.estimateContractGas({ ...call, account: wallet.account } as Parameters<typeof ctx.client.estimateContractGas>[0]);
         break;
       } catch (e) {
-        if (attempt >= 1) throw explainRevert(e);
-        await new Promise((res) => setTimeout(res, 3000));
+        if (attempt >= 2) throw explainRevert(e);
+        await new Promise((res) => setTimeout(res, 2500));
       }
     }
-    gas = await ctx.client.estimateContractGas({ ...call, account: wallet.account } as Parameters<typeof ctx.client.estimateContractGas>[0]);
   }
   let hash: Hash | undefined;
   let lastErr: unknown;
@@ -172,12 +193,12 @@ export async function relay(ctx: Ctx, kind: string, call: Call, requester?: stri
         ...call,
         type: "legacy",
         gas: (gas * 13n) / 10n,
-        nonce: await ctx.client.getTransactionCount({ address: wallet.account.address, blockTag: "pending" }),
+        nonce: await nextNonce(ctx, wallet.account.address),
       } as never);
     } catch (e) {
       lastErr = e;
       const msg = e instanceof Error ? e.message.toLowerCase() : "";
-      if (!msg.includes("nonce") && !msg.includes("replacement")) break;
+      if (!msg.includes("nonce") && !msg.includes("replacement") && !msg.includes("already known")) break;
     }
   }
   if (!hash) throw explainRevert(lastErr);

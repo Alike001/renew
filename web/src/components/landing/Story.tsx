@@ -150,7 +150,7 @@ export function Story() {
             counts the money retries win back.
           </p>
           <div className="row">
-            <Link className="btn primary" href="/try">Live a month of Renew in 3 minutes <ArrowIcon /></Link>
+            <Link className="btn primary" href="/try">Live a month of Renew in 4 minutes <ArrowIcon /></Link>
             <Link className="btn" href="/merchant">I run a business</Link>
           </div>
         </div>

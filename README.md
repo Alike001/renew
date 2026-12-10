@@ -31,7 +31,7 @@ Built for **Aevum Builder Challenge #1** (QDay × DoraHacks) · track **Decentra
 | **What it is** | Recurring billing for businesses, paid in stablecoins, with **no card anywhere**. The customer signs a bounded mandate (this price, this often, at most this many times) from their own wallet; the business collects on it; the Renew contract enforces it. Renew is not a card and issues no card numbers |
 | **Who it's for** | Businesses that lose customers on renewal day because their cards fail (African SaaS, creators, schools, agencies; Nigeria first) · their customers, who already hold dollars as stablecoins · developers giving AI agents a budget |
 | **Why it fits QDay** | QDay's own [payment roadmap](https://github.com/qday-io/qday-wiki/blob/main/guide/handbook/roadmap/payment-roadmap/index.md) plans **Subscriptions**, **signed Webhooks** and **agent spending limits** for its Phase 1.5 mainnet (Q1 2027). Renew runs all three on Aevum today ([details](#where-renew-fits-qdays-roadmap)) |
-| **Getting in** | [/try](https://renew.iamalikex.tech/try) runs a whole subscription life with a throwaway wallet in about 3 minutes. With your own wallet: two signatures, no gas. No tUSD8? **Your first one is on us**: Renew sends a new wallet a starter balance, once |
+| **Getting in** | [/try](https://renew.iamalikex.tech/try) runs a whole subscription life with a throwaway wallet in about 4 minutes. With your own wallet: two signatures, no gas. No tUSD8? **Your first one is on us**: Renew sends a new wallet a starter balance, once |
 | **Safety** | Never more than the signed price, never twice in a period, never after cancel, never past the agreed periods, no back-charging. Each rule has a test that tries to break it ([SECURITY.md](docs/SECURITY.md)) |
 | **AI agents** | An ERC-1271 account per agent, with its own balance and a policy: top price, periods, number of subscriptions, expiry. The account checks the policy on every signature. Works in Claude through the [Renew MCP server](mcp/README.md) |
 | **Aevum pieces** | tUSD8 `permit` (EIP-2612 and its ERC-1271 `bytes` form), EIP-3009 `transferWithAuthorization`, EIP-712 mandates, CREATE2 agent accounts, the Aevum explorer's decoded errors ([Built on Aevum](#built-on-aevum)) |
@@ -84,9 +84,9 @@ The live tour ran subscription #4 on production. Every step happened on Aevum te
 | 5 | Cancelled with one signature, no gas | [`0x190c24a6…`](https://explorer-test.qday.info/tx/0x190c24a61c95e73b7feeedee8a1ff5d32831f3470565ee0839f1f8995095df20) |
 | 6 | A charge sent after the cancel was **refused**; the explorer decodes it as `ChargeNotPossible(1)` | [`0xbbf44342…`](https://explorer-test.qday.info/tx/0xbbf443420b02e736f97a1409825cbe1e8158d1158ed1f784ac058ebb61852276) |
 
-## Try it in 3 minutes
+## Try it in 4 minutes
 
-1. **[/try](https://renew.iamalikex.tech/try)**: press **Start the live tour**. Renew makes a fresh wallet for you and subscribes it to a one-minute plan. Watch the subscription fill in as it renews, fails, recovers, closes, and finally refuses a charge. Every step links to the explorer.
+1. **[/try](https://renew.iamalikex.tech/try)**: press **Start the live tour**. Renew makes a fresh wallet for you and subscribes it to a plan that renews every 90 seconds. Watch the subscription fill in as it renews, fails, recovers, closes, and finally refuses a charge. Every step links to the explorer.
 2. **[/pay/4](https://renew.iamalikex.tech/pay/4)**: subscribe to *Quill Pro* with your own wallet (MetaMask, Rabby…). No tUSD8? Press **Send me 0.20 tUSD8**, once per wallet. Then open **[Quill](https://renew.iamalikex.tech/demo/writer)**, a demo app that unlocks while your subscription is paid.
 3. **[/me](https://renew.iamalikex.tech/me)**: your subscriptions, a money calendar, notices in five languages, and buttons to cancel, pay now or revoke everything.
 4. **[/merchant](https://renew.iamalikex.tech/merchant?address=0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236)**: the demo business's MRR, subscribers and **revenue recovered by retries**. Connect your own wallet to create a plan, and get a pay link, a button, a webhook and an API key.
@@ -229,7 +229,7 @@ Live counts, read from the contract's events: [renew.iamalikex.tech/proof](https
 | Demo business | [`0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236`](https://explorer-test.qday.info/address/0xa0B792832d2edc5Ba2E2Aa169f21d6F388C17236) |
 | Agent account (MCP demo) | [`0xAB8Aa16aC17d3F669ee82c5292a3b7E9FB5Dcc4E`](https://explorer-test.qday.info/address/0xAB8Aa16aC17d3F669ee82c5292a3b7E9FB5Dcc4E) |
 
-Plans: **#4** Quill Pro (0.10 / 3 min, the demo app) · **#6** Quill Lite (0.01 / 30 min, the heartbeat) · **#3** Market data feed for agents (0.05 / 5 min) · **#2** Writer Pro (20 / month) · **#5** the tour's one-minute plan.
+Plans: **#4** Quill Pro (0.10 / 3 min, the demo app) · **#6** Quill Lite (0.01 / 30 min, the heartbeat) · **#3** Market data feed for agents (0.05 / 5 min) · **#2** Writer Pro (20 / month) · **#5** the tour's first one-minute plan (the tour now makes its own 90-second plan).
 
 ## Code map
 

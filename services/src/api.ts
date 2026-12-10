@@ -34,7 +34,7 @@ import {
   waitReceipt,
 } from "./relayer";
 import { tick } from "./tick";
-import { startTour, tourAttack, tourCancel, tourState, tourTopUp } from "./tour";
+import { startTour, tourAttack, tourCancel, tourState, tourTopUp, tourWork } from "./tour";
 import { giveStarter, starterCheck } from "./starter";
 import { deliverDue, enqueueWebhook, randomSecret } from "./webhooks";
 import { isLang, LANG_NAMES, LANGS } from "./wording";
@@ -699,9 +699,16 @@ app.route("/v1/merchant", merchant);
 app.post("/v1/tour", async (c) => {
   const ctx = ctxOf(c.env);
   await rateLimit(ctx, `tour:${ip(c)}`, 3);
-  return c.json(await startTour(ctx, ip(c)));
+  const t = await startTour(ctx, ip(c));
+  c.executionCtx.waitUntil(tourWork(ctx, t.id));
+  return c.json(t);
 });
-app.get("/v1/tour/:id", async (c) => c.json(await tourState(ctxOf(c.env), c.req.param("id"), { nudge: true })));
+app.get("/v1/tour/:id", async (c) => {
+  const ctx = ctxOf(c.env);
+  const id = c.req.param("id");
+  c.executionCtx.waitUntil(tourWork(ctx, id));
+  return c.json(await tourState(ctx, id));
+});
 app.post("/v1/tour/:id/top-up", async (c) => c.json(await tourTopUp(ctxOf(c.env), c.req.param("id"))));
 app.post("/v1/tour/:id/cancel", async (c) => c.json(await tourCancel(ctxOf(c.env), c.req.param("id"))));
 app.post("/v1/tour/:id/charge-anyway", async (c) => c.json(await tourAttack(ctxOf(c.env), c.req.param("id"))));

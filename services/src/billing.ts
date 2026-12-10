@@ -2,7 +2,7 @@ import { CHARGE_RESULT, renewAbi } from "@aevum-kit/aevum";
 import { parseEventLogs, type Hash } from "viem";
 import { chainNow, walletFor, type Ctx } from "./env";
 import { ingestLogs } from "./indexer";
-import { waitReceipt } from "./relayer";
+import { nextNonce, waitReceipt } from "./relayer";
 import { dueOf, nextChargeAt, periodIndex, periodStart, reminderLead, retryInterval, statusOf, type SubRow } from "./logic";
 import { langOf, notify } from "./notify";
 import { allowanceOf, amountText, balanceOf, subFacts } from "./reactions";
@@ -150,14 +150,29 @@ export async function chargeBatch(ctx: Ctx, ids: number[]): Promise<{ hash: Hash
     functionName: "chargeMany",
     args,
   });
-  const hash = await wallet.writeContract({
-    address: ctx.dep.renew,
-    abi: renewAbi,
-    functionName: "chargeMany",
-    args,
-    type: "legacy",
-    gas: (gas * 13n) / 10n,
-  });
+  // The tour's quick charges and the minute-by-minute run share this wallet: take the pending nonce
+  // and try again if the other one just used it.
+  let hash: Hash | undefined;
+  let lastErr: unknown;
+  for (let i = 0; i < 3 && !hash; i++) {
+    try {
+      hash = await wallet.writeContract({
+        address: ctx.dep.renew,
+        abi: renewAbi,
+        functionName: "chargeMany",
+        args,
+        type: "legacy",
+        gas: (gas * 13n) / 10n,
+        nonce: await nextNonce(ctx, wallet.account.address),
+      });
+    } catch (e) {
+      lastErr = e;
+      const msg = e instanceof Error ? e.message.toLowerCase() : "";
+      if (!msg.includes("nonce") && !msg.includes("replacement") && !msg.includes("already known")) throw e;
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+  }
+  if (!hash) throw lastErr;
   const receipt = await waitReceipt(ctx, hash);
   await ingestLogs(ctx, receipt.logs);
 

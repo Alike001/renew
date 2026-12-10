@@ -129,7 +129,7 @@ export function Lifecycle() {
         </div>
         <div className="receipt wide" key={`r-${i}`}>
           <div className="rc-h">Standing order · subscription #4</div>
-          <div className="rc-s">Tour plan · 0.05 tUSD8 every minute · at most 5 times</div>
+          <div className="rc-s">Tour plan · 0.05 tUSD8 every 90 seconds · at most 5 times</div>
           <hr />
           {STEPS.slice(0, i + 1).map((st, n) => (
             <a key={st.title} className={`rc-l link${n === i ? " new" : ""}${st.bad ? " bad" : ""}`} href={txUrl(st.tx) ?? "#"} target="_blank" rel="noreferrer">

@@ -51,7 +51,16 @@ const blockTimes = new Map<bigint, number>();
 async function blockTime(ctx: Ctx, n: bigint): Promise<number> {
   let t = blockTimes.get(n);
   if (t === undefined) {
-    t = Number((await ctx.client.getBlock({ blockNumber: n })).timestamp);
+    // A lagging RPC node may not have this block yet: ask again before giving up.
+    for (let i = 0; ; i++) {
+      try {
+        t = Number((await ctx.client.getBlock({ blockNumber: n })).timestamp);
+        break;
+      } catch (e) {
+        if (i >= 4) throw e;
+        await new Promise((res) => setTimeout(res, 1500));
+      }
+    }
     blockTimes.set(n, t);
     if (blockTimes.size > 5000) blockTimes.clear();
   }

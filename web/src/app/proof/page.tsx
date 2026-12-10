@@ -112,7 +112,7 @@ export default function ProofPage() {
           </div>
         </section>
       </div>
-      <p className="small muted">Want to make one yourself? <Link href="/try">Run the live tour</Link>: about three minutes, no wallet.</p>
+      <p className="small muted">Want to make one yourself? <Link href="/try">Run the live tour</Link>: about four minutes, no wallet.</p>
     </main>
   );
 }
